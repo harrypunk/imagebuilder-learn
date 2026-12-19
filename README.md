@@ -1,276 +1,279 @@
-# Fedora bootc server USB installer
+# Learn Fedora bootc servers progressively
 
-Build a minimal Fedora 45 server image and a reusable Anaconda USB installer using **Podman** and the DNF-installed **`image-builder` CLI**. No containerized image builder is used.
+This guide uses **Podman** and the DNF-installed **`image-builder` CLI** to learn server image management in four stages:
 
-## Concepts
+1. Build and boot a server in a VM.
+2. Publish updates and practise rollback.
+3. Install physical machines with a normal Live USB and `bootc install`.
+4. Optionally learn custom Anaconda installer ISOs later.
 
-- **bootc container**: the operating-system image installed on each server.
-- **`image-builder`**: converts containers into an installer ISO.
-- **Anaconda**: Fedora's installer. It partitions the selected disk, configures users/networking, installs the bootc image, and sets up the bootloader.
-- **Kickstart**: Anaconda's configuration language. Here it tells Anaconda which bootc image to install and which registry image to track for updates.
-- **`bootc`**: manages later OS updates and rollbacks on installed servers.
+Do not start with a custom installer ISO. A VM separates bootc concepts from disk-installer complexity.
 
-The text installer is used with `inst.text`; no GUI workstation is installed.
+## Tools and concepts
 
-Two containers are required:
+- **Containerfile**: defines packages, services, and configuration for the server.
+- **Podman**: builds and publishes the container image.
+- **`image-builder`**: converts the container into a VM disk image.
+- **`bootc`**: installs the image and manages later updates and rollbacks.
+- **Anaconda**: Fedora's optional external installer; useful for interactive or offline custom ISOs, but not required for basic bootc installation.
 
-```text
-Containerfile           -> server payload -------+
-                                                  +-> image-builder -> ISO -> USB
-Containerfile.installer -> Anaconda environment --+
-```
+Use `sudo podman build` with `sudo image-builder` so both access root's container storage.
 
-The payload is the server. The installer environment is temporary and is not installed as the server's desktop or management tooling.
+## Stage 1: Build and boot a VM
 
-## Requirements
+### 1.1 Configure the server image
 
-- Fedora 45 `x86_64` build machine and compatible target machines.
-- Podman and the DNF-installed `image-builder` CLI.
-- Sufficient storage for container builds, OSBuild cache, and the ISO.
-
-```bash
-image-builder version
-```
-
-This guide uses `image-builder` 92 and its native `generic-iso` type.
-
-## 1. Server payload
-
-The existing `Containerfile` defines the server:
+The existing `Containerfile` starts with:
 
 ```Dockerfile
 FROM quay.io/fedora/fedora-bootc:45
 ```
 
-Add server packages and services there as needed. For example:
+For this SSH-based lab, use:
 
 ```Dockerfile
+FROM quay.io/fedora/fedora-bootc:45
+
 RUN dnf install -y openssh-server tmux \
     && dnf clean all \
     && systemctl enable sshd.service
 ```
 
-Package changes should be built into a new image rather than installed manually on each bootc server.
+Future package and service changes belong here, not in manual `dnf install` commands on individual bootc servers.
 
-## 2. Installer environment
-
-Create `Containerfile.installer`:
-
-```Dockerfile
-FROM quay.io/fedora/fedora-bootc:45
-
-ARG PAYLOAD_REF=quay.io/example/fedora-bootc-server:latest
-
-RUN dnf install -qy \
-    anaconda \
-    anaconda-install-img-deps \
-    anaconda-dracut \
-    dracut-config-generic \
-    dracut-network \
-    net-tools \
-    grub2-efi-x64-cdboot \
-    plymouth \
-    default-fonts-core-sans \
-    default-fonts-other-sans \
-    google-noto-sans-cjk-fonts \
-    jq \
-    xorrisofs \
-    squashfs-tools \
-    && dnf clean all
-
-RUN mkdir -p /boot/efi && cp -ra /usr/lib/efi/*/*/EFI /boot/efi
-
-RUN mkdir -p /usr/lib/image-builder/bootc
-RUN cat <<EOF > /usr/lib/image-builder/bootc/iso.yaml
-label: "Fedora-bootc-Server"
-grub2:
-  timeout: 5
-  entries:
-    - name: "Install Fedora bootc server"
-      linux: \${kernelpath} \${root} inst.text console=tty0
-      initrd: \${initrdpath}
-EOF
-
-COPY <<EOT /usr/share/anaconda/interactive-defaults.ks
-bootc --source-imgref containers-storage:${PAYLOAD_REF} --target-imgref ${PAYLOAD_REF}
-EOT
-
-RUN echo "install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda" >> /etc/passwd \
-    && echo "install::14438:0:99999:7:::" >> /etc/shadow \
-    && passwd -d root
-
-RUN mv /usr/share/anaconda/list-harddrives-stub /usr/bin/list-harddrives \
-    && mv /etc/yum.repos.d /etc/anaconda.repos.d \
-    && ln -s /lib/systemd/system/anaconda.target /etc/systemd/system/default.target \
-    && rm -v /usr/lib/systemd/system-generators/systemd-gpt-auto-generator
-
-RUN ln -s /usr/lib/systemd/system/anaconda-shell@.service /usr/lib/systemd/system/autovt@.service
-
-RUN mkdir -p /usr/lib/systemd/logind.conf.d
-COPY <<EOT /usr/lib/systemd/logind.conf.d/anaconda-shell.conf
-[Login]
-ReserveVT=2
-EOT
-
-RUN mkdir -p "$(realpath /root)" \
-    && kernel=$(kernel-install list --json pretty | jq -r '.[] | select(.has_kernel == true) | .version') \
-    && DRACUT_NO_XATTR=1 dracut --force -v --zstd --reproducible --no-hostonly \
-       --add "anaconda" \
-       "/usr/lib/modules/${kernel}/initramfs.img" "${kernel}"
-
-RUN mkdir -p /etc/systemd/user/pipewire.service.d/
-COPY <<EOT /etc/systemd/user/pipewire.service.d/allowroot.conf
-[Unit]
-ConditionUser=
-EOT
-
-RUN mkdir -p /etc/systemd/user/pipewire.socket.d/
-COPY <<EOT /etc/systemd/user/pipewire.socket.d/allowroot.conf
-[Unit]
-ConditionUser=
-EOT
-```
-
-`source-imgref` is the payload embedded in the ISO. `target-imgref` is the registry reference servers use for future updates.
-
-## 3. Build both containers
-
-Choose a registry namespace you control:
+Choose a registry name you control. It will also be the server's later update reference:
 
 ```bash
 export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
 ```
 
-Build with root's Podman so `sudo image-builder` can access the same storage:
+Build locally with Podman:
 
 ```bash
 sudo podman build --pull=always \
   -t "$PAYLOAD_REF" \
   -f Containerfile .
-
-sudo podman build --pull=always \
-  --build-arg PAYLOAD_REF="$PAYLOAD_REF" \
-  -t localhost/fedora-bootc-installer:45 \
-  -f Containerfile.installer .
 ```
 
-Verify:
+The image does not need to be pushed yet.
+
+### 1.2 Add SSH access to the VM disk
+
+Create a dedicated lab key if needed:
 
 ```bash
-sudo image-builder bootc inspect --ref "$PAYLOAD_REF"
-sudo image-builder bootc inspect --ref localhost/fedora-bootc-installer:45
+ssh-keygen -t ed25519 -f ~/.ssh/bootc-lab
 ```
 
-The first image does not need to be pushed to build an offline ISO. Push updates before servers try to retrieve them.
+Create `blueprint.toml`, replacing the example key with the complete contents of `~/.ssh/bootc-lab.pub`:
 
-## 4. Build the installer ISO
+```toml
+[[customizations.user]]
+name = "root"
+key = "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY"
+```
+
+This disposable lab uses root SSH keys to avoid embedding passwords. Production systems should use your normal non-root administration and hardening policy.
+
+The blueprint customizes the generated VM disk; it does not modify the payload container.
+
+### 1.3 Generate a QCOW2 disk
 
 ```bash
 mkdir -p output
 
 sudo image-builder build \
-  --bootc-ref localhost/fedora-bootc-installer:45 \
-  --bootc-installer-payload-ref "$PAYLOAD_REF" \
+  --bootc-ref "$PAYLOAD_REF" \
   --bootc-default-fs ext4 \
+  --blueprint "$PWD/blueprint.toml" \
   --output-dir "$PWD/output" \
-  generic-iso
+  qcow2
 ```
 
 Output:
 
 ```text
-output/install.iso
+output/disk.qcow2
 ```
 
-Optionally change its ownership:
+Make it accessible to your user if necessary:
 
 ```bash
 sudo chown -R "$(id -u):$(id -g)" output
 ```
 
-Test the ISO in a VM before installing on physical machines.
+A QCOW2 file is an already-installed virtual disk, not an ISO or USB installer.
 
-## 5. Create the USB installer
-
-Identify the USB device:
+### 1.4 Boot it with QEMU
 
 ```bash
-lsblk -d -o NAME,SIZE,MODEL,TRAN
+qemu-system-x86_64 \
+  -enable-kvm \
+  -m 4G \
+  -smp 2 \
+  -drive file=output/disk.qcow2,if=virtio,format=qcow2 \
+  -netdev user,id=net0,hostfwd=tcp::2222-:22 \
+  -device virtio-net-pci,netdev=net0 \
+  -nographic
 ```
 
-Unmount it, then write to the **whole device**:
+From another terminal on the build machine:
 
 ```bash
-sudo dd if=output/install.iso of=/dev/sdX bs=4M status=progress conv=fsync
-sync
+ssh -i ~/.ssh/bootc-lab -p 2222 root@127.0.0.1
 ```
 
-> **Warning:** `/dev/sdX` is a placeholder. Select the correct USB device, not `/dev/sdX1`; the selected device will be erased.
-
-## 6. Install servers
-
-For each machine:
-
-1. Boot from USB.
-2. Select **Install Fedora bootc server**.
-3. Select the target disk and configure users/networking in Anaconda.
-4. Reboot after installation and remove the USB.
-5. Set a unique hostname if needed:
-
-   ```bash
-   sudo hostnamectl set-hostname server01
-   ```
-
-The same ISO can install multiple compatible machines. Its embedded payload is a fixed snapshot and does not require registry access during installation.
-
-## 7. Updates, rollback, and CI/CD
-
-Publish a new server image after changing and testing `Containerfile`:
-
-```bash
-sudo podman build --pull=always -t "$PAYLOAD_REF" -f Containerfile .
-sudo podman push "$PAYLOAD_REF"
-```
-
-In CI, store registry credentials in the CI secret store, run these build/push steps, and test the image before deployment.
-
-Update a server and reboot into the staged deployment:
+Inspect the deployment:
 
 ```bash
 bootc status
-sudo bootc update
-sudo systemctl reboot
 ```
 
-Roll back if necessary:
+You can also import `disk.qcow2` into another VM tool instead of using the QEMU command.
+
+## Stage 2: Publish updates and practise rollback
+
+### 2.1 Change and publish the image
+
+Make a small visible change to `Containerfile`, then rebuild and publish it:
 
 ```bash
-sudo bootc rollback
-sudo systemctl reboot
+sudo podman build --pull=always -t "$PAYLOAD_REF" -f Containerfile .
+sudo podman login quay.io
+sudo podman push "$PAYLOAD_REF"
 ```
 
-Update a test server first, then roll out to other machines in controlled groups. A tag such as `latest` is the update channel; additional version or commit tags provide traceability.
+For CI, these become build and publish job steps. Keep registry credentials in the CI secret store, test before pushing, and consider publishing commit-SHA tags alongside the mutable update-channel tag.
 
-An existing ISO does not change when a new image is pushed. Rebuild the ISO for a newer offline snapshot, or update newly installed servers with `bootc update`.
+### 2.2 Update the VM
 
-### Optional network installer
+As root inside the VM:
 
-To download the payload during installation instead of embedding it:
+```bash
+bootc update
+bootc status
+systemctl reboot
+```
 
-1. Push the payload.
-2. Change the Kickstart line to:
+After the VM boots, reconnect with SSH and check that the new deployment is active:
 
-   ```text
-   bootc --source-imgref registry:${PAYLOAD_REF} --target-imgref ${PAYLOAD_REF}
+```bash
+bootc status
+```
+
+The update is staged separately from the running deployment. The previous deployment remains available.
+
+### 2.3 Roll back
+
+If the new image has a problem:
+
+```bash
+bootc rollback
+systemctl reboot
+```
+
+A good deployment workflow is:
+
+```text
+Edit Containerfile -> build -> test -> push -> update one test system
+                   -> health checks -> staged fleet rollout
+```
+
+Reboot production machines in controlled groups. A bootc rollback is not a substitute for backing up `/var`, `/home`, databases, or other persistent data.
+
+## Stage 3: Install physical machines without Anaconda
+
+Use this stage only after the VM workflow is comfortable.
+
+You need:
+
+- A published payload image accessible from a registry.
+- A standard Fedora Live/rescue USB with network access and Podman.
+- A public copy of `bootc-lab.pub` available in the Live session.
+- A target machine whose entire internal disk can be erased.
+
+The Live USB is only the installation environment. Your custom server image replaces the target disk's operating system; no GUI workstation is installed.
+
+### 3.1 Identify the target disk
+
+Boot the Live USB on the target machine and run:
+
+```bash
+lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
+```
+
+Set the registry reference again in this new shell:
+
+```bash
+export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
+```
+
+Copy the **public** key into the Live session at `$HOME/.ssh/bootc-lab.pub`. Keep the private key on your administration machine.
+
+### 3.2 Run bootc's built-in disk installer
+
+The following command runs `bootc install` from inside the image being installed:
+
+```bash
+sudo podman run --rm --pull=always \
+  --privileged \
+  --pid=host \
+  --ipc=host \
+  --security-opt label=type=unconfined_t \
+  -v /var/lib/containers:/var/lib/containers \
+  -v /dev:/dev \
+  -v "$HOME/.ssh/bootc-lab.pub:/run/bootc-authorized_keys:ro" \
+  "$PAYLOAD_REF" \
+  bootc install to-disk \
+    --filesystem ext4 \
+    --root-ssh-authorized-keys /run/bootc-authorized_keys \
+    /dev/sdX
+```
+
+> **Destructive-operation warning:** Replace `/dev/sdX` with the verified **whole target disk**, such as `/dev/nvme0n1` or `/dev/sda`, never one of its partitions. This operation erases the target. Stop if you are uncertain. Do not add `--wipe` merely to bypass a warning without checking the disk again.
+
+This direct installer provides a simple disk layout. Use an external installer such as Anaconda for more complex storage requirements.
+
+Because the container was run as `"$PAYLOAD_REF"`, the installed server tracks that registry reference for future `bootc update` operations.
+
+### 3.3 Boot and repeat
+
+1. Shut down after installation.
+2. Remove the Live USB.
+3. Boot from the internal disk.
+4. From the administration machine, connect using its private key:
+
+   ```bash
+   ssh -i ~/.ssh/bootc-lab root@SERVER_IP
    ```
 
-3. Rebuild the installer container.
-4. Omit `--bootc-installer-payload-ref` when running `image-builder build`.
+5. Set a unique hostname:
 
-This produces a smaller ISO but requires network and registry access during installation.
+   ```bash
+   hostnamectl set-hostname server01
+   ```
+
+Repeat for each compatible machine. This avoids building a custom ISO, but disk selection and machine configuration are manual. Private registries also require appropriate pull credentials on the installed servers.
+
+## Stage 4: Optional custom Anaconda ISO
+
+Return to a custom installer ISO when you need:
+
+- An offline ISO containing the payload.
+- Interactive disk, user, and network configuration.
+- Unattended installations with Kickstart.
+- Complex storage layouts or a polished installer for other users.
+
+Anaconda is Fedora's installer. It partitions disks, applies machine-specific settings, invokes bootc installation logic, and configures boot. It is not required by `bootc install to-disk`.
+
+The native `image-builder ... generic-iso` workflow requires a second container containing Anaconda and its boot environment. That additional complexity is why it is deferred here.
+
+Upstream example:
+
+`/home/j9/work/fork/image-builder/doc/20-advanced/20-bootc/10-isos.md`
 
 ## References
 
-- Native ISO guide: `/home/j9/work/fork/image-builder/doc/20-advanced/20-bootc/10-isos.md`
-- CLI usage: `/home/j9/work/fork/image-builder/doc/01-usage.md`
-- Fedora bootc: <https://docs.fedoraproject.org/en-US/bootc/>
+- `image-builder` CLI usage: `/home/j9/work/fork/image-builder/doc/01-usage.md`
+- bootc installation: <https://bootc-dev.github.io/bootc/bootc-installation.7.html>
+- Fedora bootc documentation: <https://docs.fedoraproject.org/en-US/bootc/>
