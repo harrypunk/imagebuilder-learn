@@ -266,7 +266,7 @@ The native `image-builder ... generic-iso` workflow requires a second container 
 
 Upstream example:
 
-`/home/j9/work/fork/image-builder/doc/20-advanced/20-bootc/10-isos.md`
+`http://git.lan/fork/image-builder/doc/20-advanced/20-bootc/10-isos.md`
 
 ## References
 
