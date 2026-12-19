@@ -50,7 +50,7 @@ export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
 Build locally with Podman:
 
 ```bash
-sudo podman build --pull=always \
+sudo podman build \
   -t "$PAYLOAD_REF" \
   -f Containerfile .
 ```
@@ -138,7 +138,7 @@ You can also import `disk.qcow2` into another VM tool instead of using the QEMU 
 Make a small visible change to `Containerfile`, then rebuild and publish it:
 
 ```bash
-sudo podman build --pull=always -t "$PAYLOAD_REF" -f Containerfile .
+sudo podman build -t "$PAYLOAD_REF" -f Containerfile .
 sudo podman login quay.io
 sudo podman push "$PAYLOAD_REF"
 ```
@@ -215,7 +215,7 @@ Copy the **public** key into the Live session at `$HOME/.ssh/bootc-lab.pub`. Kee
 The following command runs `bootc install` from inside the image being installed:
 
 ```bash
-sudo podman run --rm --pull=always \
+sudo podman run --rm \
   --privileged \
   --pid=host \
   --ipc=host \
