@@ -29,14 +29,10 @@ The existing `Containerfile` starts with:
 FROM quay.io/fedora/fedora-bootc:45
 ```
 
-For this SSH-based lab, use:
+For simple SSH-based lab, fedora-bootc has sshd.service enabled:
 
 ```Dockerfile
 FROM quay.io/fedora/fedora-bootc:45
-
-RUN dnf install -y openssh-server tmux \
-    && dnf clean all \
-    && systemctl enable sshd.service
 ```
 
 Future package and service changes belong here, not in manual `dnf install` commands on individual bootc servers.
