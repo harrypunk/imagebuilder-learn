@@ -124,6 +124,8 @@ Files:
 - `blueprint.toml`: disposable `admin`/`fedora` VM login with `wheel` access.
 - Root `Makefile`: container, QCOW2, QEMU, SSH, and cleanup commands.
 
+SELinux is disabled through `selinux=0` in `/usr/lib/bootc/kargs.d/`. The base SELinux policy configuration remains readable because bootc needs it while creating the disk deployment.
+
 Run from the **repository root**, not from `router/`:
 
 ```bash

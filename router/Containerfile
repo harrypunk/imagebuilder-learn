@@ -2,7 +2,9 @@ FROM quay.io/fedora/fedora-bootc:45
 
 # NetworkManager, OpenSSH, and nftables are already in the base image.
 # Router networking is intentionally left for stage 2.
-RUN sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
+# Keep the policy readable during installation; disable SELinux at boot.
+RUN mkdir -p /usr/lib/bootc/kargs.d \
+    && echo 'kargs = ["selinux=0"]' > /usr/lib/bootc/kargs.d/00-disable-selinux.toml
 
 # Shared mirror overrides, supported by Fedora 44 and newer.
 # https://help.mirrors.cernet.edu.cn/fedora/?mirror=SJTUG-Siyuan
