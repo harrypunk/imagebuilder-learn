@@ -37,7 +37,7 @@ push: image
 	sudo podman push "$(PAYLOAD_REF)"
 
 router-image:
-	sudo podman build -t "$(ROUTER_REF)" -f router/Containerfile .
+	sudo podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2: router-image
 	mkdir -p "$(OUTPUT_DIR)"

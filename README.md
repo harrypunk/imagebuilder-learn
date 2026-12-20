@@ -30,7 +30,7 @@ Raw Podman commands:
 sudo podman build -t localhost/fedora-lab:45 -f Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-sudo podman build -t templocal.lan:5000/router:45 -f router/Containerfile .
+sudo podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2 builds:
