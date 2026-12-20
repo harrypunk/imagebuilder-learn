@@ -120,32 +120,25 @@ This stage deliberately contains no router networking, Pi-hole, registry, or k3s
 
 Files:
 
-- `Containerfile`: Fedora 45 bootc base with SELinux disabled.
+- `Containerfile`: Fedora 45 bootc base with SELinux disabled, shared mirror overrides, and PPPoE packages.
 - `blueprint.toml`: disposable `admin`/`fedora` VM login with `wheel` access.
-- `Makefile`: container, QCOW2, QEMU, SSH, and cleanup commands.
+- Root `Makefile`: container, QCOW2, QEMU, SSH, and cleanup commands.
 
-Build from this directory:
+Run from the **repository root**, not from `router/`:
 
 ```bash
-cd router
-make qcow2
+make router-qcow2
 ```
 
-The output is `router/output/disk.qcow2`. The tag `templocal.lan:5000/router:45` is only a local name at this stage; the build does not require the temporary registry to exist.
+The output is `output/router.qcow2`. The tag `templocal.lan:5000/router:45` is only a local name at this stage; the build does not require the temporary registry to exist.
 
 Either import the QCOW2 file into GNOME Boxes or run:
 
 ```bash
-make run
+make router-run
 ```
 
-For the QEMU option, connect from another terminal with:
-
-```bash
-make ssh
-```
-
-Log in as `admin` with password `fedora`. In GNOME Boxes, use its graphical console instead.
+Log in as `admin` with password `fedora` through the QEMU terminal or GNOME Boxes graphical console.
 
 Review the base system:
 
@@ -155,11 +148,12 @@ bootc status
 systemctl is-enabled sshd
 nmcli general status
 nft --version
+rpm -q ppp NetworkManager-ppp
 ```
 
 Expected results include `Disabled` from `getenforce` and `enabled` from the SSH check. Stop here and review before starting network configuration.
 
-Remove generated VM files when finished:
+Remove all generated VM files, including the generic lab disk, when finished:
 
 ```bash
 make clean

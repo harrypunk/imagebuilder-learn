@@ -19,6 +19,34 @@ Do not start with a custom installer ISO. A VM separates bootc concepts from dis
 
 Use `sudo podman build` with `sudo image-builder` so both access root's container storage.
 
+## Run everything from the repository root
+
+The repository root is the Podman build context for both images. This lets them share `config/dnf/`, `.containerignore`, and the ignored `output/` directory without copying files from parent directories.
+
+Raw Podman commands:
+
+```bash
+# Generic lab image
+sudo podman build -t localhost/fedora-lab:45 -f Containerfile .
+
+# Router image; paths in router/Containerfile are relative to this root context
+sudo podman build -t templocal.lan:5000/router:45 -f router/Containerfile .
+```
+
+The root Makefile wraps the same commands and the QCOW2 builds:
+
+```bash
+make image          # Generic container
+make qcow2          # output/disk.qcow2
+make run            # Generic QEMU VM, SSH port 2222
+
+make router-image   # Router container
+make router-qcow2   # output/router.qcow2
+make router-run     # Router QEMU VM, SSH port 2223
+```
+
+Import either QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory and both VM disks. `.containerignore` prevents that directory and `.git` from being sent to Podman during builds.
+
 ## Stage 1: Build and boot a VM
 
 ### 1.1 Configure the server image
