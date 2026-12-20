@@ -10,7 +10,7 @@ ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
 image:
 	sudo podman build -t "$(PAYLOAD_REF)" -f Containerfile .
 
-qcow2: image
+qcow2:
 	mkdir -p "$(OUTPUT_DIR)"
 	sudo image-builder build \
 		--bootc-ref "$(PAYLOAD_REF)" \
@@ -39,7 +39,7 @@ push: image
 router-image:
 	sudo podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
 
-router-qcow2: router-image
+router-qcow2:
 	mkdir -p "$(OUTPUT_DIR)"
 	sudo image-builder build \
 		--bootc-ref "$(ROUTER_REF)" \
