@@ -3,3 +3,10 @@ FROM quay.io/fedora/fedora-bootc:45
 # NetworkManager, OpenSSH, and nftables are already in the base image.
 # Router networking is intentionally left for stage 2.
 RUN sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
+
+# mirror, fedora 44 and newer
+# https://help.mirrors.cernet.edu.cn/fedora/?mirror=SJTUG-Siyuan
+COPY fedora-*.repo /etc/dnf/repos.override.d/
+
+# pppoe
+dnf install -y ppp NetworkManager-ppp

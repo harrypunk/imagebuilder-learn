@@ -1,0 +1,3 @@
+[updates]
+baseurl=http://mirror.sjtu.edu.cn/fedora/linux/updates/$releasever/Everything/$basearch/
+metalink=
