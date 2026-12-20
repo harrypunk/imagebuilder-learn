@@ -1,0 +1,5 @@
+# Disposable VM lab login only.
+[[customizations.user]]
+name = "admin"
+password = "fedora"
+groups = ["wheel"]

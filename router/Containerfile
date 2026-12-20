@@ -1,0 +1,5 @@
+FROM quay.io/fedora/fedora-bootc:45
+
+# NetworkManager, OpenSSH, and nftables are already in the base image.
+# Router networking is intentionally left for stage 2.
+RUN sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config

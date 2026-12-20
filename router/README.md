@@ -106,10 +106,61 @@ All workload manifests should reference local registry images explicitly. Do not
 
 ## Implementation order
 
-1. Build and test the bootc OS in a VM.
+1. **Current step:** build and test the bootc OS in a VM.
 2. Configure the onboard LAN connection, `br-lan`, PPPoE, NAT, and MSS clamping.
 3. Start Pi-hole directly with Podman and verify LAN DNS/DHCP.
 4. Prepare `templocal.lan:5000` and its HTTP file server on port 5001.
 5. Install the pinned k3s control plane using local files and images.
 6. Configure `registry.lan:80` and deploy applications using local images.
 7. Join agent nodes and test a complete LAN-only update/reinstall.
+
+## Stage 1 lab: base OS VM
+
+This stage deliberately contains no router networking, Pi-hole, registry, or k3s configuration.
+
+Files:
+
+- `Containerfile`: Fedora 45 bootc base with SELinux disabled.
+- `blueprint.toml`: disposable `admin`/`fedora` VM login with `wheel` access.
+- `Makefile`: container, QCOW2, QEMU, SSH, and cleanup commands.
+
+Build from this directory:
+
+```bash
+cd router
+make qcow2
+```
+
+The output is `router/output/disk.qcow2`. The tag `templocal.lan:5000/router:45` is only a local name at this stage; the build does not require the temporary registry to exist.
+
+Either import the QCOW2 file into GNOME Boxes or run:
+
+```bash
+make run
+```
+
+For the QEMU option, connect from another terminal with:
+
+```bash
+make ssh
+```
+
+Log in as `admin` with password `fedora`. In GNOME Boxes, use its graphical console instead.
+
+Review the base system:
+
+```bash
+getenforce
+bootc status
+systemctl is-enabled sshd
+nmcli general status
+nft --version
+```
+
+Expected results include `Disabled` from `getenforce` and `enabled` from the SSH check. Stop here and review before starting network configuration.
+
+Remove generated VM files when finished:
+
+```bash
+make clean
+```
