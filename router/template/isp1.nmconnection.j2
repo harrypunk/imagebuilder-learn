@@ -1,0 +1,21 @@
+[connection]
+id={{ con.name }}
+uuid={{ con.uuid }}
+type=pppoe
+interface-name={{ con.interface }}
+
+[ethernet]
+
+[pppoe]
+password={{ con.pwd }}
+username={{ con.username }}
+
+[ipv4]
+method=auto
+route-metric={{ con.metric }}
+dns={{ dns_router }}
+
+[ipv6]
+method=auto
+
+[proxy]

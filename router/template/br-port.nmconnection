@@ -1,0 +1,12 @@
+[connection]
+id=br-port-
+uuid=
+type=ethernet
+controller=
+interface-name=
+port-type=bridge
+
+[ethernet]
+
+[bridge-port]
+
