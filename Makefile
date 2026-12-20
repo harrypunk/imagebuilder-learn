@@ -5,7 +5,7 @@ OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
 
-.PHONY: image qcow2 run login push router-image router-qcow2 router-run clean
+.PHONY: image qcow2 run login push router-config router-image router-qcow2 router-run clean
 
 image:
 	sudo podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -36,7 +36,11 @@ login:
 push: image
 	sudo podman push "$(PAYLOAD_REF)"
 
-router-image:
+router-config:
+	bun install --frozen-lockfile
+	bun run router/generate.ts
+
+router-image: router-config
 	sudo podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:

@@ -23,7 +23,15 @@ Use `sudo podman build` with `sudo image-builder` so both access root's containe
 
 The repository root is the Podman build context for both images. This lets them share `config/dnf/`, `.containerignore`, and the ignored `output/` directory without copying files from parent directories.
 
-Raw Podman commands:
+Before building the router, create its values file and edit the interface names and PPPoE settings:
+
+```bash
+cp router/env.example.json router/env.json
+```
+
+`make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. The real values file and generated output are ignored by Git.
+
+Raw Podman commands (run `make router-config` before the router command):
 
 ```bash
 # Generic lab image
@@ -40,12 +48,13 @@ make image          # Generic container
 make qcow2          # output/disk.qcow2
 make run            # Generic QEMU VM, SSH port 2222
 
-make router-image   # Router container
+make router-config  # Generate static NetworkManager profiles
+make router-image   # Generate config + build router container
 make router-qcow2   # output/router.qcow2
 make router-run     # Router QEMU VM, SSH port 2223
 ```
 
-Import either QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory and both VM disks. `.containerignore` prevents that directory and `.git` from being sent to Podman during builds.
+Import either QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and both VM disks. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2 images while allowing generated NetworkManager files into the router build context.
 
 ## Stage 1: Build and boot a VM
 

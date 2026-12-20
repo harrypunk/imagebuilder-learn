@@ -1,0 +1,17 @@
+[connection]
+id=isp1
+uuid=7c9b50f0-0000-4000-8000-000000000003
+type=pppoe
+interface-name=<%~ it.wan_interface %>
+autoconnect=true
+
+[pppoe]
+username=<%~ it.pppoe_username %>
+password=<%~ it.pppoe_password %>
+
+[ipv4]
+method=auto
+route-metric=100
+
+[ipv6]
+method=disabled

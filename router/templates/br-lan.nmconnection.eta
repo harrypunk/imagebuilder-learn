@@ -1,0 +1,17 @@
+[connection]
+id=br-lan
+uuid=7c9b50f0-0000-4000-8000-000000000002
+type=bridge
+interface-name=br-lan
+autoconnect=true
+
+[bridge]
+stp=false
+
+[ipv4]
+method=manual
+address1=<%~ it.lan_address %>
+never-default=true
+
+[ipv6]
+method=disabled

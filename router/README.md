@@ -20,9 +20,9 @@ Because the router connects directly to the ISP through PPPoE, no filtering fire
 | --- | --- |
 | Onboard Ethernet | `192.168.233.2/24`; ordinary connection to the existing `192.168.233.0/24` LAN, not a WAN |
 | Four-port PCIe NIC | Bridge `br-lan` with `192.168.249.1/24`; four LAN bridge ports |
-| SFP PCIe NIC | PPPoE Internet connection; confirm the parent interface, ISP VLAN if any, and MTU |
+| SFP PCIe NIC | One PPPoE Internet connection with the only IPv4 default route |
 
-Only PPPoE should provide the default Internet route. The onboard Ethernet connection should not provide a default gateway or DNS.
+Only PPPoE provides the default Internet route. The onboard Ethernet connection does not provide a default gateway or DNS.
 
 The router is the LAN gateway, DNS server, and DHCP server at `192.168.249.1`.
 
@@ -61,7 +61,7 @@ Run Pi-hole directly with Podman on the router, not as a k3s workload.
 - Verify `/etc/resolv.conf` no longer sends local queries to the disabled `127.0.0.53` stub.
 - Start Pi-hole before relying on `templocal.lan` or `registry.lan` DNS names.
 
-The existing `template/lan-dns.conf` already points DNS to `192.168.249.1`.
+When Pi-hole is implemented, configure resolved to use `192.168.249.1` and disable its stub listener.
 
 ## Bootstrap sequence
 
@@ -106,8 +106,8 @@ All workload manifests should reference local registry images explicitly. Do not
 
 ## Implementation order
 
-1. **Current step:** build and test the bootc OS in a VM.
-2. Configure the onboard LAN connection, `br-lan`, PPPoE, NAT, and MSS clamping.
+1. **Complete:** build and test the bootc OS in a VM.
+2. **Current step:** configure the onboard LAN connection, `br-lan`, PPPoE, NAT, and MSS clamping.
 3. Start Pi-hole directly with Podman and verify LAN DNS/DHCP.
 4. Prepare `templocal.lan:5000` and its HTTP file server on port 5001.
 5. Install the pinned k3s control plane using local files and images.
@@ -160,3 +160,92 @@ Remove all generated VM files, including the generic lab disk, when finished:
 ```bash
 make clean
 ```
+
+## Stage 2: router networking
+
+Static OS configuration remains in `router/files/`. NetworkManager Eta templates are in `router/templates/`, and `router/generate.ts` renders them **before** Podman builds the image.
+
+The image includes:
+
+- `net.ipv4.ip_forward=1` in `/usr/lib/sysctl.d/50-router.conf`.
+- An nftables table for PPPoE MSS clamping and outbound IPv4 masquerade.
+- An nftables systemd drop-in that reloads only the router table instead of flushing all k3s/CNI rules.
+- Seven generated NetworkManager profiles with static UUIDs and automatic connection at boot.
+- IPv6 disabled on all generated profiles.
+
+### Generate machine-specific configuration
+
+Create and edit the values file:
+
+```bash
+cp router/env.example.json router/env.json
+```
+
+Set the actual onboard, WAN, and four LAN interface names. The addresses default to the planned `192.168.233.2/24` and `192.168.249.1/24`. Add the real PPPoE username and password.
+
+Generate static files from the repository root:
+
+```bash
+make router-config
+```
+
+This installs the locked Bun/Eta dependencies and writes root-only files to:
+
+```text
+output/router/network/onboard.nmconnection
+output/router/network/br-lan.nmconnection
+output/router/network/br-port-1.nmconnection
+output/router/network/br-port-2.nmconnection
+output/router/network/br-port-3.nmconnection
+output/router/network/br-port-4.nmconnection
+output/router/network/isp1.nmconnection
+```
+
+`router/env.json` and the generated output are excluded from Git. The resulting image is machine-specific and contains the PPPoE password in NetworkManager's root-only `isp1` profile, as required for automatic connection. Treat the image and any registry copy accordingly.
+
+### Build and review
+
+`make router-image` automatically regenerates the profiles before calling Podman. The Containerfile only copies the generated static files; it runs no templating script.
+
+Build the container and VM disk separately:
+
+```bash
+make router-image
+make router-qcow2
+```
+
+Review the static configuration in the VM:
+
+```bash
+nmcli connection show
+sysctl net.ipv4.ip_forward
+systemctl is-enabled nftables
+sudo nft list table ip router
+```
+
+Expected forwarding is `1`, nftables is `enabled`, and the `ip router` table contains `lan_forward` and `outbound_nat`. Profiles with placeholder or unavailable VM interface names will not activate; use the real physical interface names for the router installation.
+
+Created profiles:
+
+- Onboard interface: static address, no gateway or DNS, never a default route.
+- `br-lan`: static LAN address, STP disabled, no default route.
+- Four Ethernet ports: bridge members of `br-lan`.
+- `isp1`: PPPoE on the selected SFP interface, IPv4 default route, automatic ISP DNS until Pi-hole is configured in Stage 3.
+
+After booting the physical router, verify:
+
+```bash
+nmcli connection show --active
+ip -br address
+ip route
+sysctl net.ipv4.ip_forward
+sudo nft list table ip router
+```
+
+After changing the static nftables files in a later image, reload safely with:
+
+```bash
+sudo systemctl reload nftables
+```
+
+Stop here for review before adding Pi-hole.

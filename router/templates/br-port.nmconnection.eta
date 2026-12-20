@@ -1,0 +1,18 @@
+[connection]
+id=<%~ it.port_id %>
+uuid=7c9b50f0-1000-4000-8000-00000000000<%~ it.port_index %>
+type=ethernet
+interface-name=<%~ it.port_interface %>
+controller=br-lan
+port-type=bridge
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=disabled
+
+[ipv6]
+method=disabled
+
+[bridge-port]

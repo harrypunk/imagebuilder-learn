@@ -1,5 +1,0 @@
-# drop any existing nftables ruleset
-flush ruleset
-
-include "/etc/nftables/router.nft"
-
