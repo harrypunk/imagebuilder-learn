@@ -1,11 +1,12 @@
-REGISTRY ?= quay.io
-PAYLOAD_REF ?= $(REGISTRY)/your-username/fedora-bootc-server:latest
+REGISTRY ?= templocal.lan:5000
+PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:latest
 ROUTER_REF ?= templocal.lan:5000/router:45
 OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
 
-.PHONY: image qcow2 run router-config router-image router-qcow2 router-run clean
+.PHONY: image qcow2 run router-config router-image router-qcow2 router-run clean \
+	recovery-raw
 
 image:
 	sudo podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -18,6 +19,16 @@ qcow2:
 		--blueprint "$(CURDIR)/blueprint.toml" \
 		--output-dir "$(CURDIR)/$(OUTPUT_DIR)" \
 		qcow2
+	sudo chown -R "$$(id -u):$$(id -g)" "$(OUTPUT_DIR)"
+
+recovery-raw:
+	sudo image-builder build \
+		--bootc-ref "$(PAYLOAD_REF)" \
+		--bootc-default-fs ext4 \
+		--blueprint "$(CURDIR)/blueprint.toml" \
+		--output-dir "$(CURDIR)/$(OUTPUT_DIR)" \
+		--output-name recovery \
+		raw
 	sudo chown -R "$$(id -u):$$(id -g)" "$(OUTPUT_DIR)"
 
 run:
