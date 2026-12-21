@@ -4,8 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "typecheck": "bun check",
-    "generate:router": "bun run router/generate.ts"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@types/bun": "latest"
