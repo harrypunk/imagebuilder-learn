@@ -327,6 +327,27 @@ Output:
 output/recovery.raw
 ```
 
+#### Raw image size and sparse blocks
+
+The default raw image has a 10 GiB virtual size, but it is **sparse**: empty blocks may consume no host disk space. Compare:
+
+```bash
+ls -lh output/recovery.raw   # Apparent/virtual size
+du -h output/recovery.raw    # Allocated host disk space
+```
+
+For example, a 10G sparse file may occupy only about 2.2G on the build host. Writing it with `dd`, however, still writes the full 10G to the USB device.
+
+For smaller recovery media, rebuild with an explicit size such as `--image-size "4 GiB"` and test the result. Do not shrink the existing image with `qemu-img resize`, because its partitions and filesystems would not be resized safely. Leave enough room for the intended use; recovery-only media needs less space than a system expected to stage bootc updates.
+
+Compression reduces storage and transfer size, but not the size written to USB:
+
+```bash
+zstd -f output/recovery.raw -o output/recovery.raw.zst
+```
+
+A `generic-iso` can use a compressed live filesystem, but it requires separate live-boot and initramfs configuration; it is not a drop-in replacement for this raw recovery image.
+
 Do not write a QCOW2 file directly to USB. The raw image includes the selected blueprint's login customizations, so the router example accepts the disposable `admin`/`fedora` login.
 
 #### B2. Write the raw image to USB
