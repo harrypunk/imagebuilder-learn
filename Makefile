@@ -33,7 +33,7 @@ run:
 router-config:
 	bun run router/generate.ts
 
-router-image: router-config
+router-image:
 	sudo podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:
