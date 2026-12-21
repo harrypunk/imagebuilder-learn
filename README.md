@@ -261,7 +261,7 @@ sudo podman run --rm \
   --privileged \
   --pid=host \
   --ipc=host \
-  --security-opt label=type=unconfined_t \
+  --security-opt label=disable \
   -v /var/lib/containers:/var/lib/containers \
   -v /dev:/dev \
   -v "$HOME/.ssh/bootc-lab.pub:/run/bootc-authorized_keys:ro" \
