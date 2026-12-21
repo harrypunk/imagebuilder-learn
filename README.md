@@ -4,7 +4,7 @@ This guide uses **Podman** and the DNF-installed **`image-builder` CLI** to lear
 
 1. Build and boot a server in a VM.
 2. Publish updates and practise rollback.
-3. Install physical machines with a normal Live USB and `bootc install`.
+3. Install physical machines with a Live USB or a bootable recovery USB.
 4. Optionally learn custom Anaconda installer ISOs later.
 
 Do not start with a custom installer ISO. A VM separates bootc concepts from disk-installer complexity.
@@ -13,7 +13,7 @@ Do not start with a custom installer ISO. A VM separates bootc concepts from dis
 
 - **Containerfile**: defines packages, services, and configuration for the server.
 - **Podman**: builds and publishes the container image.
-- **`image-builder`**: converts the container into a VM disk image.
+- **`image-builder`**: converts the container into VM or raw disk images.
 - **`bootc`**: installs the image and manages later updates and rollbacks.
 - **Anaconda**: Fedora's optional external installer; useful for interactive or offline custom ISOs, but not required for basic bootc installation.
 
@@ -216,7 +216,16 @@ Reboot production machines in controlled groups. A bootc rollback is not a subst
 
 ## Stage 3: Install physical machines without Anaconda
 
-Use this stage only after the VM workflow is comfortable.
+Use this stage only after the VM workflow is comfortable. Two USB approaches are useful for routers and workers:
+
+| USB type | Best use |
+| --- | --- |
+| **A: Fedora Live/rescue USB + registry** | Simplest installer; install any available router or worker image without building a custom ISO |
+| **B: Bootable raw recovery USB + registry/archive** | A runnable rescue system that can also install an internal disk; useful for recovery or offline work |
+
+Both approaches erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router image contains machine-specific NetworkManager and PPPoE configuration and should not be installed on workers.
+
+### Approach A: Live USB + registry
 
 You need:
 
@@ -225,9 +234,9 @@ You need:
 - A public copy of `bootc-lab.pub` available in the Live session.
 - A target machine whose entire internal disk can be erased.
 
-The Live USB is only the installation environment. Your custom server image replaces the target disk's operating system; no GUI workstation is installed.
+The Live USB is only the installation environment. Your custom server image replaces the target disk's operating system; no GUI workstation is installed. For the LAN's HTTP registries, configure the matching insecure-registry setting in the Live session before pulling.
 
-### 3.1 Identify the target disk
+#### A1. Identify the target disk
 
 Boot the Live USB on the target machine and run:
 
@@ -243,7 +252,7 @@ export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
 
 Copy the **public** key into the Live session at `$HOME/.ssh/bootc-lab.pub`. Keep the private key on your administration machine.
 
-### 3.2 Run bootc's built-in disk installer
+#### A2. Run bootc's built-in disk installer
 
 The following command runs `bootc install` from inside the image being installed:
 
@@ -269,7 +278,7 @@ This direct installer provides a simple disk layout. Use an external installer s
 
 Because the container was run as `"$PAYLOAD_REF"`, the installed server tracks that registry reference for future `bootc update` operations.
 
-### 3.3 Boot and repeat
+#### A3. Boot and repeat
 
 1. Shut down after installation.
 2. Remove the Live USB.
@@ -287,6 +296,70 @@ Because the container was run as `"$PAYLOAD_REF"`, the installed server tracks t
    ```
 
 Repeat for each compatible machine. This avoids building a custom ISO, but disk selection and machine configuration are manual. Private registries also require appropriate pull credentials on the installed servers.
+
+### Approach B: Bootable raw recovery USB
+
+This USB is an already-installed, bootable system. It can be used for recovery by itself, or as the environment for a second installation onto an internal disk. The VM is not required.
+
+#### B1. Build a raw recovery image
+
+Select the role's container and blueprint. For the generic lab/worker image, use `blueprint.toml`; for the router, use the router image and `router/blueprint.toml`:
+
+```bash
+# Router example; use the appropriate worker reference/blueprint for workers.
+export PAYLOAD_REF=templocal.lan:5000/router:45
+export BLUEPRINT="$PWD/router/blueprint.toml"
+
+sudo image-builder build \
+  --bootc-ref "$PAYLOAD_REF" \
+  --bootc-default-fs ext4 \
+  --blueprint "$BLUEPRINT" \
+  --output-dir "$PWD/output" \
+  --output-name recovery \
+  raw
+
+sudo chown -R "$(id -u):$(id -g)" output
+```
+
+Output:
+
+```text
+output/recovery.raw
+```
+
+Do not write a QCOW2 file directly to USB. The raw image includes the selected blueprint's login customizations, so the router example accepts the disposable `admin`/`fedora` login.
+
+#### B2. Write the raw image to USB
+
+Identify the USB stick independently from any future target disk:
+
+```bash
+lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
+```
+
+Unmount the USB stick, then write to its whole device:
+
+```bash
+sudo dd if=output/recovery.raw of=/dev/sdX bs=4M status=progress conv=fsync
+sync
+```
+
+> **USB destructive-operation warning:** `/dev/sdX` is the USB stick in this command. Verify it carefully; all its existing contents will be erased.
+
+The router recovery USB will activate its real network and PPPoE profiles when booted. Use it only on the intended router. A generic/worker recovery USB should not contain router credentials.
+
+#### B3. Boot recovery USB and install the internal disk
+
+1. Boot the destination machine from the recovery USB.
+2. Log in using the account included by the raw image's blueprint.
+3. Make the role's container available again, either from the LAN registry or by importing an OCI/Docker image archive with Podman. The raw USB does **not** automatically contain a reusable Podman copy of its own OS image. Apply the same HTTP insecure-registry configuration as Approach A when using the LAN registry.
+4. Run `lsblk` again and identify the **internal target disk**, not the recovery USB.
+5. Set `PAYLOAD_REF` to the role being installed, make `bootc-lab.pub` available in the session, and run the containerized installation command from **A2**.
+6. Shut down, remove the recovery USB, and boot the internal disk.
+
+The direct installation in step 5 does not inherit the raw image's blueprint users. The A2 command's `--root-ssh-authorized-keys` option supplies login access to the new internal installation.
+
+A generic recovery USB can install different worker images from the registry. Separate USB sticks are optional: use a router-specific stick for router recovery, and a generic or worker-oriented stick for worker installation and recovery.
 
 ## Stage 4: Optional custom Anaconda ISO
 
