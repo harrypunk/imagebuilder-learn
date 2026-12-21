@@ -107,8 +107,8 @@ All workload manifests should reference local registry images explicitly. Do not
 ## Implementation order
 
 1. **Complete:** build and test the bootc OS in a VM.
-2. **Current step:** configure the onboard LAN connection, `br-lan`, PPPoE, NAT, and MSS clamping.
-3. Start Pi-hole directly with Podman and verify LAN DNS/DHCP.
+2. **Complete:** configure the onboard LAN connection, `br-lan`, PPPoE, NAT, and MSS clamping.
+3. **Current step:** start Pi-hole directly with Podman and verify LAN DNS/DHCP.
 4. Prepare `templocal.lan:5000` and its HTTP file server on port 5001.
 5. Install the pinned k3s control plane using local files and images.
 6. Configure `registry.lan:80` and deploy applications using local images.
@@ -205,11 +205,12 @@ output/router/network/isp1.nmconnection
 
 ### Build and review
 
-`make router-image` automatically regenerates the profiles before calling Podman. The Containerfile only copies the generated static files; it runs no templating script.
+Run `make router-config` before `make router-image`. The Containerfile only copies the generated static files; it runs no templating script.
 
-Build the container and VM disk separately:
+Build the configuration, container, and VM disk separately:
 
 ```bash
+make router-config
 make router-image
 make router-qcow2
 ```
@@ -249,3 +250,49 @@ sudo systemctl reload nftables
 ```
 
 Stop here for review before adding Pi-hole.
+
+## Stage 3: Pi-hole DNS and DHCP
+
+Pi-hole uses plain static files in `router/files/`; no Eta generation is needed for this stage.
+
+- `pihole.container`: rootful Podman Quadlet using host networking.
+- `pihole.conf`: creates the persistent `/var/lib/pihole/etc-pihole` directory.
+- `lan-dns.conf`: points resolved at `192.168.249.1` and disables its stub listener.
+- `hosts`: bootstrap entries for `templocal.lan` at `192.168.249.5` and `registry.lan` at `192.168.249.1`.
+- `lan-registries.conf`: permits plain HTTP for `templocal.lan:5000` and `registry.lan`.
+
+The Quadlet configures:
+
+- DNS upstreams `223.5.5.5` and `119.29.29.29`.
+- LAN domain `lan` and local records for the two registry names.
+- DNS listens for requests from all sources.
+- Web UI listens on all IPv4 interfaces at port `9001`, leaving port 80 available for `registry.lan`.
+- DHCP range `192.168.249.101`–`192.168.249.130`.
+- Gateway and DNS server `192.168.249.1`, with 12-hour leases.
+- No DHCPv6.
+- Persistent Pi-hole data under `/var/lib/pihole`.
+
+The image reference is initially `templocal.lan:5000/pihole/pihole:latest`; change it to the mirrored version you want to use. Ensure that registry serves the image before booting the router. The static `/etc/hosts` entries let the router pull it before Pi-hole itself is running; Pi-hole provides the same names to other LAN clients.
+
+Rebuild from the repository root:
+
+```bash
+make router-config
+make router-image
+make router-qcow2
+```
+
+Review in the VM or on the router:
+
+```bash
+systemctl status pihole --no-pager
+sudo podman ps --filter name=pihole
+resolvectl status
+getent hosts templocal.lan registry.lan
+dig @192.168.249.1 templocal.lan
+dig @192.168.249.1 registry.lan
+```
+
+The Pi-hole admin interface is at `http://192.168.249.1:9001/admin`. Log in with password `password123`. This disposable lab password is stored in plain text in `pihole.container`; do not reuse it elsewhere.
+
+Test DHCP by connecting a LAN client and confirming that its address, gateway, and DNS server come from the planned range and `192.168.249.1`. Stop here for review before preparing the k3s bootstrap files.
