@@ -17,7 +17,7 @@ Do not start with a custom installer ISO. A VM separates bootc concepts from dis
 - **`bootc`**: installs the image and manages later updates and rollbacks.
 - **Anaconda**: Fedora's optional external installer; useful for interactive or offline custom ISOs, but not required for basic bootc installation.
 
-Use `sudo podman build` with `sudo image-builder` so both access root's container storage.
+Container builds, registry publication, and VM/raw generation run rootless. `image-builder` uses `--in-vm` so disk construction happens inside QEMU, and output belongs to the current user without `chown`. Rootless and rootful Podman have separate image stores; rebuild images with these targets before publishing them. Only physical `bootc install to-disk` operations below require elevated privileges.
 
 ## Run everything from the repository root
 
@@ -35,23 +35,26 @@ Raw Podman commands (run `make router-config` before the router command):
 
 ```bash
 # Generic lab image
-sudo podman build -t localhost/fedora-lab:45 -f Containerfile .
+podman build -t localhost/fedora-lab:45 -f Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-sudo podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
+podman build -t templocal.lan:5000/router:45 -f router/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2 builds:
 
 ```bash
 make image          # Generic container
-make qcow2          # output/disk.qcow2
+make qcow2          # output/disk.qcow2, built in a VM
 make run            # Generic QEMU VM, SSH port 2222
+make login          # Rootless Skopeo registry login
+make push           # Publish generic image with Skopeo
 
 make router-config  # Generate static NetworkManager profiles
-make router-image   # Generate config + build router container
-make router-qcow2   # output/router.qcow2
+make router-image   # Build router container
+make router-qcow2   # output/router.qcow2, built in a VM
 make router-run     # Router QEMU VM, SSH port 2223
+make router-push    # Publish router image with Skopeo
 ```
 
 Import either QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and both VM disks. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2 images while allowing generated NetworkManager files into the router build context.
@@ -83,7 +86,7 @@ export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
 Build locally with Podman:
 
 ```bash
-sudo podman build \
+podman build \
   -t "$PAYLOAD_REF" \
   -f Containerfile .
 ```
@@ -115,7 +118,8 @@ The blueprint customizes the generated VM disk; it does not modify the payload c
 ```bash
 mkdir -p output
 
-sudo image-builder build \
+image-builder build \
+  --in-vm \
   --bootc-ref "$PAYLOAD_REF" \
   --bootc-default-fs ext4 \
   --blueprint "$PWD/blueprint.toml" \
@@ -127,12 +131,6 @@ Output:
 
 ```text
 output/disk.qcow2
-```
-
-Make it accessible to your user if necessary:
-
-```bash
-sudo chown -R "$(id -u):$(id -g)" output
 ```
 
 A QCOW2 file is an already-installed virtual disk, not an ISO or USB installer.
@@ -171,10 +169,12 @@ You can also import `disk.qcow2` into another VM tool instead of using the QEMU 
 Make a small visible change to `Containerfile`, then rebuild and publish it:
 
 ```bash
-sudo podman build -t "$PAYLOAD_REF" -f Containerfile .
-sudo podman login quay.io
-sudo podman push "$PAYLOAD_REF"
+make image
+make login
+make push
 ```
+
+Publication uses rootless Skopeo to copy from `containers-storage` to the registry. For the router, use `make router-image` followed by `make router-push`.
 
 For CI, these become build and publish job steps. Keep registry credentials in the CI secret store, test before pushing, and consider publishing commit-SHA tags alongside the mutable update-channel tag.
 
@@ -310,15 +310,14 @@ Select the role's container and blueprint. For the generic lab/worker image, use
 export PAYLOAD_REF=templocal.lan:5000/router:45
 export BLUEPRINT="$PWD/router/blueprint.toml"
 
-sudo image-builder build \
+image-builder build \
+  --in-vm \
   --bootc-ref "$PAYLOAD_REF" \
   --bootc-default-fs ext4 \
   --blueprint "$BLUEPRINT" \
   --output-dir "$PWD/output" \
   --output-name recovery \
   raw
-
-sudo chown -R "$(id -u):$(id -g)" output
 ```
 
 Output:

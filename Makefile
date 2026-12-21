@@ -8,14 +8,14 @@ ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
 # $(1): container reference, $(2): blueprint, $(3): output name, $(4): image type
 define build_image
 mkdir -p "$(OUTPUT_DIR)"
-sudo image-builder build \
+image-builder build \
+	--in-vm \
 	--bootc-ref "$(1)" \
 	--bootc-default-fs ext4 \
 	--blueprint "$(2)" \
 	--output-dir "$(CURDIR)/$(OUTPUT_DIR)" \
 	--output-name "$(3)" \
 	$(4)
-sudo chown -R "$$(id -u):$$(id -g)" "$(OUTPUT_DIR)"
 endef
 
 # $(1): disk path, $(2): host SSH-forwarding port
@@ -30,11 +30,18 @@ qemu-system-x86_64 \
 	-nographic
 endef
 
-.PHONY: image qcow2 run router-config router-image router-qcow2 router-run clean \
-	recovery-raw
+# $(1): container reference to copy from rootless storage to the registry
+define push_image
+skopeo copy --dest-tls-verify=false \
+	containers-storage:$(1) \
+	docker://$(1)
+endef
+
+.PHONY: image qcow2 run login push router-config router-image router-qcow2 router-run \
+	router-push clean recovery-raw
 
 image:
-	sudo podman build -t "$(PAYLOAD_REF)" -f Containerfile .
+	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
 
 qcow2:
 	$(call build_image,$(PAYLOAD_REF),$(CURDIR)/blueprint.toml,disk,qcow2)
@@ -45,17 +52,26 @@ recovery-raw:
 run:
 	$(call run_qemu,$(QCOW2),2222)
 
+login:
+	skopeo login --tls-verify=false $(REGISTRY)
+
+push:
+	$(call push_image,$(PAYLOAD_REF))
+
 router-config:
 	bun run router/generate.ts
 
 router-image:
-	sudo podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
+	podman build -t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:
 	$(call build_image,$(ROUTER_REF),$(CURDIR)/router/blueprint.toml,router,qcow2)
 
 router-run:
 	$(call run_qemu,$(ROUTER_QCOW2),2223)
+
+router-push:
+	$(call push_image,$(ROUTER_REF))
 
 clean:
 	rm -rf "$(OUTPUT_DIR)"
