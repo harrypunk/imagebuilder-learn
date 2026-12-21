@@ -5,7 +5,7 @@ OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
 
-.PHONY: image qcow2 run login push router-config router-image router-qcow2 router-run clean
+.PHONY: image qcow2 run router-config router-image router-qcow2 router-run clean
 
 image:
 	sudo podman build -t "$(PAYLOAD_REF)" -f Containerfile .
