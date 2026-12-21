@@ -30,14 +30,7 @@ run:
 		-device virtio-net-pci,netdev=net0 \
 		-nographic
 
-login:
-	sudo podman login $(REGISTRY)
-
-push: image
-	sudo podman push "$(PAYLOAD_REF)"
-
 router-config:
-	bun install --frozen-lockfile
 	bun run router/generate.ts
 
 router-image: router-config
