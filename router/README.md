@@ -174,6 +174,18 @@ make router-image
 make router-push
 ```
 
+To build and publish a specific tag for a controlled upgrade:
+
+```bash
+# Use the same tag for the container build and registry destination
+make router-image router-push TAG=fix-admin
+
+# On the router
+sudo bootc upgrade --tag fix-admin --apply
+```
+
+Replace `fix-admin` with the tag you want to test.
+
 The router tracks `templocal.lan:5000/router:latest`. The image enables `bootc-fetch-apply-updates.timer`, which runs `bootc upgrade --apply` using the local HTTP registry trust configuration.
 
 The default timer starts approximately one hour after boot, runs again about eight hours after the previous run, and includes randomized delay. The apply operation may restart the router automatically, so expect a network interruption and adjust the timer later if a fixed maintenance window is needed.
@@ -206,6 +218,39 @@ sudo systemctl reboot
 ```
 
 Live USB installation is now only for initial provisioning or recovery, not ordinary image changes.
+
+### Troubleshooting: an upgrade stays queued and does not activate
+
+On this direct-installed router, an upgrade initially reported `Queued for next boot`, but rebooting kept the old digest. `ostree admin status` showed only the existing deployment, and the previous boot had no `ostree-finalize-staged.service` log entries.
+
+The working recovery sequence was to stage the update **without** `--apply`, finalize it explicitly, verify the deployment, and then reboot:
+
+```bash
+sudo bootc upgrade --tag 1.0.2
+sudo ostree admin finalize-staged
+sudo ostree admin status
+sudo systemctl reboot
+```
+
+Replace `1.0.2` with the intended published tag. Run `ostree admin finalize-staged` only after an update has actually been staged.
+
+After reboot, verify both the new active image and the previous rollback image:
+
+```bash
+bootc status
+systemctl status admin-password.service --no-pager
+getent passwd admin
+```
+
+The successful update showed `router:1.0.2` as the booted image and the previous `router:latest` deployment as rollback. The administrator account and service should be present in the new deployment.
+
+Do not rely on the automatic apply timer while this finalization problem is present on a machine. If necessary, pause it:
+
+```bash
+sudo systemctl disable --now bootc-fetch-apply-updates.timer
+```
+
+Manual finalization is a workaround for this installation, not the intended normal bootc workflow. Re-enable automatic updates only after a later update is proven to finalize and boot correctly.
 
 ## Registry configuration
 

@@ -1,6 +1,7 @@
 REGISTRY ?= templocal.lan:5000
-PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:latest
-ROUTER_REF ?= templocal.lan:5000/router:latest
+TAG ?= latest
+PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:$(TAG)
+ROUTER_REF ?= $(REGISTRY)/router:$(TAG)
 OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
