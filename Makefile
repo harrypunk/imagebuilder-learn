@@ -63,7 +63,7 @@ router-config:
 	bun run router/generate.ts
 
 router-image:
-	podman build -t "$(ROUTER_REF)" -f router/Containerfile .
+	podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:
 	$(call build_image,$(ROUTER_REF),$(CURDIR)/router/blueprint.toml,router,qcow2)

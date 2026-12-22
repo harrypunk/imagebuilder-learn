@@ -269,10 +269,59 @@ registry.lan/my-app/server:1.0.0
 
 The permanent registry endpoint is `http://registry.lan:80`; the port may be omitted from image references.
 
+## k3s control plane
+
+The image uses these existing LAN artifacts:
+
+| Artifact | HTTP source |
+| --- | --- |
+| k3s binary | `http://templocal.lan:5001/k3s` |
+| Air-gap images | `http://templocal.lan:5001/k3s-airgap-images-amd64.tar.gz` |
+| Checksums | `http://templocal.lan:5001/sha256sum-amd64.txt` |
+
+The downloaded binary and archive are verified against `sha256sum-amd64.txt` during the container build. The archive remains gzip-compressed; k3s supports `.tar.gz` air-gap archives directly, so no zstd conversion is needed.
+
+`make router-image` uses host networking so the build can reach HTTP services bound to host-local LAN addresses, including `templocal.lan:5001` when it runs on the build machine.
+
+Image-managed files:
+
+- `/usr/local/bin/k3s`: the pinned k3s executable.
+- `/usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz`: image archive.
+- `/etc/rancher/k3s/config.yaml`: binds the node, API, and advertised address to `192.168.249.1`.
+- `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
+- `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
+
+At startup, the service copies the archive into `/var/lib/rancher/k3s/agent/images/`. This is required because `/var` is persistent machine-local state and does not automatically receive later image content. k3s state remains under `/var/lib/rancher` across OS updates.
+
+Build and publish a new tag from the repository root:
+
+```bash
+make router-image router-push TAG=1.0.3
+```
+
+On the router, use the manual finalization workaround while that issue is being evaluated:
+
+```bash
+sudo bootc upgrade --tag 1.0.3
+sudo ostree admin finalize-staged
+sudo ostree admin status
+sudo systemctl reboot
+```
+
+Review k3s after reboot:
+
+```bash
+systemctl status k3s --no-pager
+sudo k3s kubectl get nodes -o wide
+sudo k3s ctr -n k8s.io images list
+journalctl -u k3s -b --no-pager | tail -100
+```
+
+The node should become `Ready`, and the containerd image list should contain the preloaded Rancher/CoreDNS/Traefik/metrics images without contacting public registries.
+
 ## Next stages
 
-1. Verify development DHCP/DNS, PPPoE Internet access, and recovery access.
-2. Prepare `templocal.lan:5000` and the HTTP file server on `templocal.lan:5001`.
-3. Install a version-pinned k3s control plane using local files and air-gap images.
-4. Configure `registry.lan:80` for later application images.
-5. Join agent nodes and rehearse a complete LAN-only update/reinstall.
+1. Verify the k3s control plane is `Ready` and all core images are preloaded.
+2. Configure `registry.lan:80` for application images.
+3. Join agent nodes using local artifacts and the server token.
+4. Rehearse a complete LAN-only OS and k3s update/rollback.

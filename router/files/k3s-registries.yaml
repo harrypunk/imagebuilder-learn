@@ -1,0 +1,4 @@
+mirrors:
+  registry.lan:
+    endpoint:
+      - "http://registry.lan:80"

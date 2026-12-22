@@ -1,0 +1,26 @@
+[Unit]
+Description=Lightweight Kubernetes
+Documentation=https://k3s.io
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=always
+RestartSec=5s
+
+# /var is machine-local; refresh the air-gap archive from the immutable image.
+ExecStartPre=/usr/bin/mkdir -p /var/lib/rancher/k3s/agent/images
+ExecStartPre=/usr/bin/cp -f /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
+
+ExecStart=/usr/local/bin/k3s server
+
+[Install]
+WantedBy=multi-user.target

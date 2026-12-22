@@ -36,10 +36,30 @@ COPY router/files/admin-password.service /usr/lib/systemd/system/admin-password.
 # Eta generates these machine-specific NetworkManager profiles before Podman runs.
 COPY output/router/network/*.nmconnection /etc/NetworkManager/system-connections/
 
+# Version-pinned k3s binary and air-gap images from the temporary LAN server.
+ARG K3S_BASE_URL=http://templocal.lan:5001
+RUN mkdir -p /tmp/k3s /usr/local/bin /usr/lib/k3s/agent/images \
+    && cd /tmp/k3s \
+    && curl -fLO "$K3S_BASE_URL/sha256sum-amd64.txt" \
+    && curl -fLO "$K3S_BASE_URL/k3s" \
+    && curl -fLO "$K3S_BASE_URL/k3s-airgap-images-amd64.tar.gz" \
+    && grep ' k3s$' sha256sum-amd64.txt | sha256sum -c - \
+    && grep ' k3s-airgap-images-amd64.tar.gz$' sha256sum-amd64.txt | sha256sum -c - \
+    && install -m 0755 k3s /usr/local/bin/k3s \
+    && mv k3s-airgap-images-amd64.tar.gz /usr/lib/k3s/agent/images/ \
+    && cd / \
+    && rm -rf /tmp/k3s
+
+COPY router/files/k3s-config.yaml /etc/rancher/k3s/config.yaml
+COPY router/files/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
+COPY router/files/k3s.service /usr/lib/systemd/system/k3s.service
+
 # Enable standard packet processing and automatic OS updates.
 RUN systemctl enable nftables.service bootc-fetch-apply-updates.timer
 
 # Keep custom-unit enablement in image-managed /usr so upgrades cannot lose it.
 RUN mkdir -p /usr/lib/systemd/system/multi-user.target.wants \
     && ln -sf ../admin-password.service \
-        /usr/lib/systemd/system/multi-user.target.wants/admin-password.service
+        /usr/lib/systemd/system/multi-user.target.wants/admin-password.service \
+    && ln -sf ../k3s.service \
+        /usr/lib/systemd/system/multi-user.target.wants/k3s.service
