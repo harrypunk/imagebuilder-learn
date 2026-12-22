@@ -12,6 +12,7 @@ password=<%~ it.pppoe_password %>
 [ipv4]
 method=auto
 route-metric=100
+ignore-auto-dns=true
 
 [ipv6]
 method=disabled

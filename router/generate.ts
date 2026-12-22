@@ -4,7 +4,6 @@ interface RouterConfig {
   onboard_interface: string;
   wan_interface: string;
   lan_interfaces: string[];
-  onboard_address: string;
   lan_address: string;
   pppoe_username: string;
   pppoe_password: string;
@@ -22,7 +21,6 @@ if (!raw || typeof raw !== "object") {
 const stringKeys = [
   "onboard_interface",
   "wan_interface",
-  "onboard_address",
   "lan_address",
   "pppoe_username",
   "pppoe_password",
@@ -68,10 +66,11 @@ async function render(templateName: string, outputName: string, values: object) 
   console.log(`Generated ${target}`);
 }
 
-await render("onboard.nmconnection.eta", "onboard.nmconnection", config);
 await render("br-lan.nmconnection.eta", "br-lan.nmconnection", config);
 
-for (const [index, interfaceName] of config.lan_interfaces.entries()) {
+// The four-port NIC plus onboard Ethernet are five ports of the same bridge.
+const bridgeInterfaces = [...config.lan_interfaces, config.onboard_interface];
+for (const [index, interfaceName] of bridgeInterfaces.entries()) {
   const portIndex = index + 1;
   await render("br-port.nmconnection.eta", `br-port-${portIndex}.nmconnection`, {
     ...config,
