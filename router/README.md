@@ -126,9 +126,11 @@ make router-qcow2
 
 The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`.
 
-The image includes an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory created under `/var/home/admin` by tmpfiles. Because this account is created in the Containerfile, it is present in QCOW2/raw images and direct `bootc install to-disk` installations. The blueprint additionally adds its configured SSH key.
+The image declares an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory under `/var/home/admin`.
 
-These are disposable home-lab credentials; change them before relying on the system beyond the lab.
+Account creation uses `systemd-sysusers`, and a small enabled oneshot unit sets the password at boot. This avoids build-time `/etc/passwd` drift: bootc documents that locally modified `/etc/passwd` files do not receive later image additions during updates. The account therefore works for QCOW2/raw images, direct installs, and existing systems receiving an update.
+
+The password unit resets the disposable password at boot, matching the declarative image. Do not use `fedora` outside this home lab. The blueprint additionally adds its configured SSH key.
 
 Review the installed system:
 
