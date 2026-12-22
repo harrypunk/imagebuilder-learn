@@ -291,18 +291,18 @@ Image-managed files:
 - `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
-At startup, the service compares the immutable archive with `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` and copies it only when different. This is required because `/var` is persistent machine-local state and does not automatically receive later image content. The comparison avoids a large rewrite on routine service restarts. k3s state remains under `/var/lib/rancher` across OS updates.
+For the symlink import test, the service creates or replaces `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` as a symlink to the immutable archive under `/usr/lib`. This avoids copying the archive while retaining a stable machine-local path. k3s state remains under `/var/lib/rancher` across OS updates.
 
 Build and publish a new tag from the repository root:
 
 ```bash
-make router-image router-push TAG=1.0.3
+make router-image router-push TAG=test-k3s-import
 ```
 
 On the router, use the manual finalization workaround while that issue is being evaluated:
 
 ```bash
-sudo bootc upgrade --tag 1.0.3
+sudo bootc upgrade --tag test-k3s-import
 sudo ostree admin finalize-staged
 sudo ostree admin status
 sudo systemctl reboot

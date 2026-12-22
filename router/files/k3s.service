@@ -19,9 +19,10 @@ RestartSec=5s
 # /var is machine-local, so populate it from the immutable image.
 ExecStartPre=/usr/bin/mkdir -p /var/lib/rancher/k3s/agent/images
 
-# Compare first; copy only when the archive changed, avoiding a large rewrite
-# on every routine service restart.
-ExecStartPre=/bin/sh -c 'cmp -s /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz || cp -f /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz'
+# Test symlink-based importing: keep the archive only in the immutable image,
+# with a stable path under machine-local /var. No large file copy is needed.
+# ln -sf replaces any older archive copy or stale link before k3s starts.
+ExecStartPre=/usr/bin/ln -sf /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
 
 ExecStart=/usr/local/bin/k3s server
 
