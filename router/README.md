@@ -128,7 +128,9 @@ The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make ro
 
 The image declares an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory under `/var/home/admin`.
 
-Account creation uses `systemd-sysusers`, and a small enabled oneshot unit sets the password at boot. This avoids build-time `/etc/passwd` drift: bootc documents that locally modified `/etc/passwd` files do not receive later image additions during updates. The account therefore works for QCOW2/raw images, direct installs, and existing systems receiving an update.
+Account creation uses `systemd-sysusers`, with a self-contained oneshot unit under `/usr/lib/systemd/system` that explicitly runs sysusers, creates the home directory through tmpfiles, and sets the password. Its enablement symlink is also stored under `/usr`, so existing machines cannot lose the setup through `/etc` merging.
+
+This avoids build-time `/etc/passwd` drift: bootc documents that locally modified `/etc/passwd` files do not receive later image additions during updates. The account therefore works for QCOW2/raw images, direct installs, and existing systems receiving an update.
 
 The password unit resets the disposable password at boot, matching the declarative image. Do not use `fedora` outside this home lab. The blueprint additionally adds its configured SSH key.
 
