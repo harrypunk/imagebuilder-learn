@@ -291,7 +291,7 @@ Image-managed files:
 - `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
-At startup, the service copies the archive into `/var/lib/rancher/k3s/agent/images/`. This is required because `/var` is persistent machine-local state and does not automatically receive later image content. k3s state remains under `/var/lib/rancher` across OS updates.
+At startup, the service compares the immutable archive with `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` and copies it only when different. This is required because `/var` is persistent machine-local state and does not automatically receive later image content. The comparison avoids a large rewrite on routine service restarts. k3s state remains under `/var/lib/rancher` across OS updates.
 
 Build and publish a new tag from the repository root:
 

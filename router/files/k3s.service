@@ -16,9 +16,12 @@ TimeoutStartSec=0
 Restart=always
 RestartSec=5s
 
-# /var is machine-local; refresh the air-gap archive from the immutable image.
+# /var is machine-local, so populate it from the immutable image.
 ExecStartPre=/usr/bin/mkdir -p /var/lib/rancher/k3s/agent/images
-ExecStartPre=/usr/bin/cp -f /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
+
+# Compare first; copy only when the archive changed, avoiding a large rewrite
+# on every routine service restart.
+ExecStartPre=/bin/sh -c 'cmp -s /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz || cp -f /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz'
 
 ExecStart=/usr/local/bin/k3s server
 
