@@ -126,7 +126,9 @@ make router-qcow2
 
 The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`.
 
-The disposable blueprint login is `admin`/`fedora`. Blueprint users apply to QCOW2/raw images made by `image-builder`, but not to direct `bootc install to-disk`; direct installations need separately injected login access.
+The image includes an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory created under `/var/home/admin` by tmpfiles. Because this account is created in the Containerfile, it is present in QCOW2/raw images and direct `bootc install to-disk` installations. The blueprint additionally adds its configured SSH key.
+
+These are disposable home-lab credentials; change them before relying on the system beyond the lab.
 
 Review the installed system:
 
@@ -156,6 +158,50 @@ After changing nftables files in a later image, reload without flushing k3s/CNI 
 ```bash
 sudo systemctl reload nftables
 ```
+
+## Bootc automatic updates
+
+Normal changes no longer require a Live USB or reinstallation:
+
+```bash
+# On the build machine
+make router-config
+make router-image
+make router-push
+```
+
+The router tracks `templocal.lan:5000/router:latest`. The image enables `bootc-fetch-apply-updates.timer`, which runs `bootc upgrade --apply` using the local HTTP registry trust configuration.
+
+The default timer starts approximately one hour after boot, runs again about eight hours after the previous run, and includes randomized delay. The apply operation may restart the router automatically, so expect a network interruption and adjust the timer later if a fixed maintenance window is needed.
+
+Inspect automatic activity:
+
+```bash
+systemctl list-timers bootc-fetch-apply-updates.timer
+journalctl -u bootc-fetch-apply-updates.service
+```
+
+To check and apply an update immediately instead of waiting:
+
+```bash
+sudo bootc upgrade --check
+sudo bootc upgrade --apply
+```
+
+After rebooting, verify the deployment:
+
+```bash
+bootc status
+```
+
+If a new image breaks networking or another service, use the local console to roll back:
+
+```bash
+sudo bootc rollback
+sudo systemctl reboot
+```
+
+Live USB installation is now only for initial provisioning or recovery, not ordinary image changes.
 
 ## Registry configuration
 
