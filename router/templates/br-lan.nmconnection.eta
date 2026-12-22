@@ -11,6 +11,7 @@ stp=false
 [ipv4]
 method=manual
 address1=<%~ it.lan_address %>
+routes=192.168.249.128/25,192.168.249.2
 dns=192.168.249.2
 never-default=true
 

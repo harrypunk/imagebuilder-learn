@@ -63,9 +63,12 @@ OpenWrt uses `192.168.249.1` as its own default gateway and does not perform NAT
 - Enable `net.ipv4.ip_forward=1`.
 - Retain outbound PPPoE masquerade and TCP MSS clamping.
 - Use OpenWrt at `192.168.249.2` for DNS.
+- Route `192.168.249.128/25` to the home network through OpenWrt at `192.168.249.2`.
 - Do not provide DHCP or configure a home-network interface.
 
-`br-lan` uses `never-default=true`. Its connected route to `192.168.249.0/25` is created automatically; PPPoE supplies the only default route.
+`br-lan` uses `never-default=true`. Its connected route to `192.168.249.0/25` is created automatically, and its static home route is `192.168.249.128/25 via 192.168.249.2`. PPPoE supplies the only default route.
+
+OpenWrt already has connected routes to both networks and uses Fedora as its default gateway. It must permit forwarding between its development and home interfaces. No NAT is needed between the LANs.
 
 ## Router image contents
 
@@ -153,6 +156,7 @@ Verify:
 - `br-lan` has `192.168.249.1/25`.
 - Onboard Ethernet is a bridge port and has no independent IP address.
 - Only PPPoE provides the default route.
+- `192.168.249.128/25` routes through OpenWrt at `192.168.249.2`.
 - OpenWrt `192.168.249.2` is listed as DNS.
 - IPv4 forwarding is `1`.
 - A development client receives gateway `192.168.249.1` and DNS `192.168.249.2`.
