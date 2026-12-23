@@ -293,11 +293,20 @@ Image-managed files:
 
 - `/usr/local/bin/k3s`: the pinned k3s executable.
 - `/usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz`: image archive.
-- `/etc/rancher/k3s/config.yaml`: binds the node, API, and advertised address to `192.168.249.1`.
+- `/etc/rancher/k3s/config.yaml`: binds the node, API, and advertised address to `192.168.249.1`, writes the admin kubeconfig with mode `0644`, and disables Traefik.
 - `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
 For the symlink import test, the service creates or replaces `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` as a symlink to the immutable archive under `/usr/lib`. This avoids copying the archive while retaining a stable machine-local path. k3s state remains under `/var/lib/rancher` across OS updates.
+
+The world-readable `/etc/rancher/k3s/k3s.yaml` allows `admin` to run `k3s kubectl` without `sudo`. It contains cluster-admin credentials, so mode `0644` is a home-lab convenience rather than a multi-user security boundary. Standalone `kubectl`, if installed, also needs its configuration path:
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+kubectl get nodes
+```
+
+Traefik is disabled declaratively and will be actively uninstalled from an existing cluster. ServiceLB remains enabled for a future Envoy Gateway `LoadBalancer` service. The shared air-gap archive still contains Traefik images, but k3s should not deploy Traefik resources or pods.
 
 Build and publish a new tag from the repository root:
 
@@ -318,12 +327,14 @@ Review k3s after reboot:
 
 ```bash
 systemctl status k3s --no-pager
-sudo k3s kubectl get nodes -o wide
+stat -c '%a %n' /etc/rancher/k3s/k3s.yaml
+k3s kubectl get nodes -o wide
+k3s kubectl get pods -A
 sudo k3s ctr -n k8s.io images list
 journalctl -u k3s -b --no-pager | tail -100
 ```
 
-The node should become `Ready`, and the containerd image list should contain the preloaded Rancher/CoreDNS/Traefik/metrics images without contacting public registries.
+The node should become `Ready`, the kubeconfig mode should be `644`, and the containerd image list should contain the preloaded images without contacting public registries. CoreDNS, local-path-provisioner, and metrics-server should run; Traefik should be absent after its existing resources finish uninstalling.
 
 ## Next stages
 

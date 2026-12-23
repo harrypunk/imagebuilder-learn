@@ -1,3 +1,10 @@
 node-ip: 192.168.249.1
 bind-address: 192.168.249.1
 advertise-address: 192.168.249.1
+
+# Home-lab convenience: all local users can read the admin kubeconfig.
+write-kubeconfig-mode: "0644"
+
+# Leave ingress/Gateway implementation to a later Envoy Gateway deployment.
+disable:
+  - traefik
