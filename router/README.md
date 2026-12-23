@@ -324,7 +324,7 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 kubectl get nodes
 ```
 
-The static `agent-token: homelab-k3s-agent` intentionally matches the worker template. It is an agent-join credential only: the existing server token and its bootstrap-data encryption remain unchanged. The short static token deliberately trades CA verification and secrecy for simple reproducible home-lab images.
+The static `agent-token: homelab-k3s-abcdef` intentionally matches the unified worker configuration. It is an agent-join credential only: the existing server token and its bootstrap-data encryption remain unchanged. The short static token deliberately trades CA verification and secrecy for simple reproducible home-lab images.
 
 Traefik is disabled declaratively and will be actively uninstalled from an existing cluster. ServiceLB remains enabled for a future Envoy Gateway `LoadBalancer` service. The shared air-gap archive still contains Traefik images, but k3s should not deploy Traefik resources or pods.
 
@@ -360,5 +360,5 @@ The node should become `Ready`, the kubeconfig mode should be `644`, and the con
 
 1. Verify the k3s control plane is `Ready` and all core images are preloaded.
 2. Configure `registry.lan:80` for application images.
-3. Build, boot, and verify `worker-1` at `192.168.249.10/25` using the static agent token.
+3. Build the unified worker image once, then boot fresh workers with DHCP and generated hostnames.
 4. Rehearse a complete LAN-only OS and k3s update/rollback.

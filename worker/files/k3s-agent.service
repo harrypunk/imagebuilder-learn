@@ -2,7 +2,8 @@
 Description=Lightweight Kubernetes Agent
 Documentation=https://k3s.io
 Wants=network-online.target
-After=network-online.target
+Requires=worker-hostname.service
+After=network-online.target worker-hostname.service
 
 [Service]
 Type=notify

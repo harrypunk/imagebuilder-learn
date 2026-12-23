@@ -1,0 +1,12 @@
+[Unit]
+Description=Assign a stable k3s worker hostname
+After=dbus.service systemd-machine-id-commit.service
+Before=NetworkManager.service k3s-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/worker-hostname
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

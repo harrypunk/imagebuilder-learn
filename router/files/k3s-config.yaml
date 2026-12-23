@@ -3,8 +3,8 @@ node-ip: 192.168.249.1
 bind-address: 192.168.249.1
 advertise-address: 192.168.249.1
 
-# Static agent-only credential shared with the rendered worker configuration.
-agent-token: homelab-k3s-agent
+# Static agent-only credential shared with the unified worker configuration.
+agent-token: homelab-k3s-abcdef
 
 # Home-lab convenience: all local users can read the admin kubeconfig.
 write-kubeconfig-mode: "0644"

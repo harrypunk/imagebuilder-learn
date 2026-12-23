@@ -18,12 +18,8 @@ COPY common/files/admin.sysusers.conf /usr/lib/sysusers.d/admin.conf
 COPY common/files/admin.conf /usr/lib/tmpfiles.d/admin.conf
 COPY common/files/admin-password.service /usr/lib/systemd/system/admin-password.service
 
-# Rendered once on the build host; no first-boot commands on the worker.
-COPY output/worker/hostname /etc/hostname
-
-# Static IPv4, gateway, and DNS rendered for this worker's single LAN interface.
-COPY output/worker/lan.nmconnection /etc/NetworkManager/system-connections/lan.nmconnection
-RUN chmod 0600 /etc/NetworkManager/system-connections/lan.nmconnection
+# One generic IPv4 DHCP profile; OpenWrt manages reservations and leases.
+COPY worker/files/lan.nmconnection /etc/NetworkManager/system-connections/lan.nmconnection
 
 # Reuse the same checksum-verified k3s artifacts as the control plane.
 RUN mkdir -p /usr/local/bin /usr/lib/k3s/agent/images
@@ -32,10 +28,14 @@ COPY --from=k3s-artifacts \
     /k3s-airgap-images-amd64.tar.gz \
     /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
 
-COPY output/worker/k3s-config.yaml /etc/rancher/k3s/config.yaml
+COPY worker/files/k3s-config.yaml /etc/rancher/k3s/config.yaml
 COPY common/files/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
 COPY worker/files/k3s-agent.service /usr/lib/systemd/system/k3s-agent.service
-RUN chmod 0600 /etc/rancher/k3s/config.yaml
+COPY worker/files/worker-hostname.service /usr/lib/systemd/system/worker-hostname.service
+COPY worker/files/worker-hostname /usr/libexec/worker-hostname
+RUN chmod 0755 /usr/libexec/worker-hostname \
+    && chmod 0600 /etc/rancher/k3s/config.yaml \
+        /etc/NetworkManager/system-connections/lan.nmconnection
 
 RUN systemctl enable bootc-fetch-apply-updates.timer
 
@@ -43,5 +43,7 @@ RUN systemctl enable bootc-fetch-apply-updates.timer
 RUN mkdir -p /usr/lib/systemd/system/multi-user.target.wants \
     && ln -sf ../admin-password.service \
         /usr/lib/systemd/system/multi-user.target.wants/admin-password.service \
+    && ln -sf ../worker-hostname.service \
+        /usr/lib/systemd/system/multi-user.target.wants/worker-hostname.service \
     && ln -sf ../k3s-agent.service \
         /usr/lib/systemd/system/multi-user.target.wants/k3s-agent.service
