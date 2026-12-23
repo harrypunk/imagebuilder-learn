@@ -43,7 +43,7 @@ endef
 
 .PHONY: image qcow2 run login push k3s-artifacts-image k3s-artifacts-push \
 	router-config router-image router-qcow2 router-run router-push \
-	worker-image worker-qcow2 worker-push clean recovery-raw
+	worker-config worker-image worker-qcow2 worker-push clean recovery-raw
 
 image:
 	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -86,7 +86,10 @@ router-run:
 router-push:
 	$(call push_image,$(ROUTER_REF))
 
-worker-image:
+worker-config:
+	bun run worker/generate.ts
+
+worker-image: worker-config
 	podman build --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
 		-t "$(WORKER_REF)" -f worker/Containerfile .

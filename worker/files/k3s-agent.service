@@ -4,10 +4,6 @@ Documentation=https://k3s.io
 Wants=network-online.target
 After=network-online.target
 
-# Wait for one-time machine-local provisioning instead of restarting without
-# credentials. Start this unit manually after installing the token.
-ConditionPathExists=/etc/rancher/k3s/agent-token
-
 [Service]
 Type=notify
 KillMode=process

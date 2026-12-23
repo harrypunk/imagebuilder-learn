@@ -1,0 +1,4 @@
+server: https://192.168.249.1:6443
+node-name: <%~ it.hostname %>
+node-ip: <%~ it.node_ip %>
+token: homelab-k3s-agent

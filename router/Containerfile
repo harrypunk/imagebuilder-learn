@@ -23,7 +23,7 @@ RUN dnf install -y \
     && dnf clean all
 
 # Static router configuration: IPv4 forwarding, NAT, MSS clamping, and safe reloads.
-COPY common/files/ip-forward.conf /usr/lib/sysctl.d/50-ip-forward.conf
+COPY router/files/50-router.conf /usr/lib/sysctl.d/50-router.conf
 COPY router/files/nftables.conf /etc/sysconfig/nftables.conf
 COPY router/files/router.nft /etc/nftables/router.nft
 COPY router/files/nftables-override.conf /etc/systemd/system/nftables.service.d/router.conf

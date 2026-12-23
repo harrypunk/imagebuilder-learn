@@ -75,7 +75,7 @@ OpenWrt already has connected routes to both networks and uses Fedora as its def
 `router/Containerfile` includes:
 
 - Fedora 45 bootc, `ppp`, and `NetworkManager-ppp`.
-- IPv4 forwarding in `/usr/lib/sysctl.d/50-ip-forward.conf`.
+- IPv4 forwarding in `/usr/lib/sysctl.d/50-router.conf`.
 - PPPoE NAT and MSS clamping in `/etc/nftables/router.nft`.
 - Safe nftables reloads that replace only the router table instead of flushing future k3s/CNI rules.
 - HTTP trust for `templocal.lan:5000` and `registry.lan`.
@@ -311,7 +311,7 @@ Image-managed files:
 
 - `/usr/local/bin/k3s`: the pinned k3s executable.
 - `/usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz`: image archive.
-- `/etc/rancher/k3s/config.yaml`: sets the node name to `router`, binds the node, API, and advertised address to `192.168.249.1`, writes the admin kubeconfig with mode `0644`, and disables Traefik.
+- `/etc/rancher/k3s/config.yaml`: sets the node name to `router`, binds the node, API, and advertised address to `192.168.249.1`, configures the static agent-only token, writes the admin kubeconfig with mode `0644`, and disables Traefik.
 - `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
@@ -323,6 +323,8 @@ The world-readable `/etc/rancher/k3s/k3s.yaml` allows `admin` to run `k3s kubect
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 kubectl get nodes
 ```
+
+The static `agent-token: homelab-k3s-agent` intentionally matches the worker template. It is an agent-join credential only: the existing server token and its bootstrap-data encryption remain unchanged. The short static token deliberately trades CA verification and secrecy for simple reproducible home-lab images.
 
 Traefik is disabled declaratively and will be actively uninstalled from an existing cluster. ServiceLB remains enabled for a future Envoy Gateway `LoadBalancer` service. The shared air-gap archive still contains Traefik images, but k3s should not deploy Traefik resources or pods.
 
@@ -358,5 +360,5 @@ The node should become `Ready`, the kubeconfig mode should be `644`, and the con
 
 1. Verify the k3s control plane is `Ready` and all core images are preloaded.
 2. Configure `registry.lan:80` for application images.
-3. Provision and verify the first worker using DHCP and its machine-local agent token.
+3. Build, boot, and verify `worker-1` at `192.168.249.10/25` using the static agent token.
 4. Rehearse a complete LAN-only OS and k3s update/rollback.

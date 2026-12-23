@@ -30,9 +30,9 @@ Before building the router, create its values file and edit the interface names 
 cp router/env.example.json router/env.json
 ```
 
-`make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. The real values file and generated output are ignored by Git.
+For a worker, edit the tracked `worker/env.json` with its hostname, interface, and static IP. `make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. `make worker-config` renders the worker hostname, static NetworkManager profile, and k3s join configuration into `output/worker/`; `worker-image` runs it automatically. The router values file and all generated output are ignored by Git.
 
-Raw Podman commands (run `make router-config` before the router command):
+Raw Podman commands (run the matching `router-config` or `worker-config` target first):
 
 ```bash
 # Generic lab image
@@ -46,8 +46,8 @@ podman build --network=host \
 # Router image; paths in router/Containerfile are relative to this root context
 podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
 
-# Reusable k3s worker image
-podman build --network=host -t templocal.lan:5000/worker:45 -f worker/Containerfile .
+# Machine-specific k3s worker image
+podman build --network=host -t templocal.lan:5000/worker:worker-1 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2 builds:
@@ -68,7 +68,8 @@ make router-qcow2   # output/router.qcow2, built in a VM
 make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router image with Skopeo
 
-make worker-image   # Build the reusable k3s agent container
+make worker-config  # Render one worker's hostname and k3s join configuration
+make worker-image   # Render and build the k3s agent container
 make worker-qcow2   # output/worker.qcow2 for GNOME Boxes
 make worker-push    # Publish worker image with Skopeo
 ```
@@ -239,7 +240,7 @@ Use this stage only after the VM workflow is comfortable. Two USB approaches are
 | **A: Fedora Live/rescue USB + registry** | Simplest installer; install any available router or worker image without building a custom ISO |
 | **B: Bootable raw recovery USB + registry/archive** | A runnable rescue system that can also install an internal disk; useful for recovery or offline work |
 
-Both approaches erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router image contains machine-specific NetworkManager and PPPoE configuration and should not be installed on workers.
+Both approaches erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct machine image: the router contains NetworkManager and PPPoE configuration, while each worker image contains its rendered hostname, node identity, and agent token. Do not install one machine's image on another machine.
 
 ### Approach A: Live USB + registry
 
@@ -382,7 +383,7 @@ sync
 
 > **USB destructive-operation warning:** `/dev/sdX` is the USB stick in this command. Verify it carefully; all its existing contents will be erased.
 
-The router recovery USB will activate its real network and PPPoE profiles when booted. Use it only on the intended router. A generic/worker recovery USB should not contain router credentials.
+The router recovery USB will activate its real network and PPPoE profiles when booted. Use it only on the intended router. A worker recovery USB contains that worker's node identity and agent token; use it only on the matching worker. Neither worker images nor the generic lab image contain router PPPoE credentials.
 
 #### B3. Boot recovery USB and install the internal disk
 
