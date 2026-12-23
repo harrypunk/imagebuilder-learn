@@ -45,6 +45,9 @@ podman build --network=host \
 
 # Router image; paths in router/Containerfile are relative to this root context
 podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
+
+# Reusable k3s worker image
+podman build --network=host -t templocal.lan:5000/worker:45 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2 builds:
@@ -64,9 +67,13 @@ make router-image   # Build router container
 make router-qcow2   # output/router.qcow2, built in a VM
 make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router image with Skopeo
+
+make worker-image   # Build the reusable k3s agent container
+make worker-qcow2   # output/worker.qcow2 for GNOME Boxes
+make worker-push    # Publish worker image with Skopeo
 ```
 
-Import either QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and both VM disks. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2 images while allowing generated NetworkManager files into the router build context.
+Import any QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and all VM disks. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2 images while allowing generated NetworkManager files into the router build context.
 
 ## Stage 1: Build and boot a VM
 

@@ -75,7 +75,7 @@ OpenWrt already has connected routes to both networks and uses Fedora as its def
 `router/Containerfile` includes:
 
 - Fedora 45 bootc, `ppp`, and `NetworkManager-ppp`.
-- IPv4 forwarding in `/usr/lib/sysctl.d/50-router.conf`.
+- IPv4 forwarding in `/usr/lib/sysctl.d/50-ip-forward.conf`.
 - PPPoE NAT and MSS clamping in `/etc/nftables/router.nft`.
 - Safe nftables reloads that replace only the router table instead of flushing future k3s/CNI rules.
 - HTTP trust for `templocal.lan:5000` and `registry.lan`.
@@ -137,9 +137,27 @@ This avoids build-time `/etc/passwd` drift: bootc documents that locally modifie
 
 The password unit resets the disposable password at boot, matching the declarative image. Do not use `fedora` outside this home lab. The blueprint additionally adds its configured SSH key.
 
+## Hostname and k3s node name
+
+New installations receive OS hostname `router` from `router/files/hostname`, and k3s explicitly uses node name `router`. On the existing machine that was manually named `k3s`, `/etc` merging may retain the local hostname. Set it once before upgrading and rebooting:
+
+```bash
+sudo hostnamectl set-hostname router
+```
+
+Changing the existing k3s node name creates a new node identity. After reboot, confirm that `router` is ready before deleting the stale `k3s` entry and its old node-password secret:
+
+```bash
+k3s kubectl get nodes -o wide
+k3s kubectl delete node k3s
+```
+
+Do not run the delete command if `router` has not become `Ready`, or if the old node name is still the only registered control-plane node.
+
 Review the installed system:
 
 ```bash
+hostnamectl hostname
 ip -br link
 ip -br address
 bridge link
@@ -258,7 +276,7 @@ Manual finalization is a workaround for this installation, not the intended norm
 
 ## Registry configuration
 
-`router/files/lan-registries.conf` permits plain HTTP for Podman/bootc access to the LAN registries. k3s/containerd needs its own `/etc/rancher/k3s/registries.yaml` on every node; Podman configuration does not configure k3s.
+`common/files/lan-registries.conf` permits plain HTTP for Podman/bootc access to the LAN registries. k3s/containerd needs its own `/etc/rancher/k3s/registries.yaml` on every node; Podman configuration does not configure k3s.
 
 Use explicit local image references:
 
@@ -293,7 +311,7 @@ Image-managed files:
 
 - `/usr/local/bin/k3s`: the pinned k3s executable.
 - `/usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz`: image archive.
-- `/etc/rancher/k3s/config.yaml`: binds the node, API, and advertised address to `192.168.249.1`, writes the admin kubeconfig with mode `0644`, and disables Traefik.
+- `/etc/rancher/k3s/config.yaml`: sets the node name to `router`, binds the node, API, and advertised address to `192.168.249.1`, writes the admin kubeconfig with mode `0644`, and disables Traefik.
 - `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
@@ -340,5 +358,5 @@ The node should become `Ready`, the kubeconfig mode should be `644`, and the con
 
 1. Verify the k3s control plane is `Ready` and all core images are preloaded.
 2. Configure `registry.lan:80` for application images.
-3. Join agent nodes using local artifacts and the server token.
+3. Provision and verify the first worker using DHCP and its machine-local agent token.
 4. Rehearse a complete LAN-only OS and k3s update/rollback.

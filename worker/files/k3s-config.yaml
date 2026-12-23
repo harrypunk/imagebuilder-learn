@@ -1,0 +1,4 @@
+server: https://192.168.249.1:6443
+
+# Keep the secret outside Git and the reusable worker image.
+token-file: /etc/rancher/k3s/agent-token

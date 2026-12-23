@@ -2,10 +2,12 @@ REGISTRY ?= templocal.lan:5000
 TAG ?= latest
 PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:$(TAG)
 ROUTER_REF ?= $(REGISTRY)/router:$(TAG)
+WORKER_REF ?= $(REGISTRY)/worker:$(TAG)
 K3S_ARTIFACT_REF ?= $(REGISTRY)/k3s-artifacts:v1.37.4-k3s1
 OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
+WORKER_QCOW2 := $(OUTPUT_DIR)/worker.qcow2
 
 # $(1): container reference, $(2): blueprint, $(3): output name, $(4): image type
 define build_image
@@ -40,7 +42,8 @@ skopeo copy --dest-tls-verify=false \
 endef
 
 .PHONY: image qcow2 run login push k3s-artifacts-image k3s-artifacts-push \
-	router-config router-image router-qcow2 router-run router-push clean recovery-raw
+	router-config router-image router-qcow2 router-run router-push \
+	worker-image worker-qcow2 worker-push clean recovery-raw
 
 image:
 	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -82,6 +85,17 @@ router-run:
 
 router-push:
 	$(call push_image,$(ROUTER_REF))
+
+worker-image:
+	podman build --network=host \
+		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
+		-t "$(WORKER_REF)" -f worker/Containerfile .
+
+worker-qcow2:
+	$(call build_image,$(WORKER_REF),$(CURDIR)/blueprint.toml,worker,qcow2)
+
+worker-push:
+	$(call push_image,$(WORKER_REF))
 
 clean:
 	rm -rf "$(OUTPUT_DIR)"
