@@ -237,7 +237,7 @@ Use this stage only after the VM workflow is comfortable. Two USB approaches are
 | USB type | Best use |
 | --- | --- |
 | **A: Fedora Live/rescue USB + registry** | Simplest installer; install any available router or worker image without building a custom ISO |
-| **B: Bootable raw recovery USB + registry/archive** | A runnable rescue system that can also install an internal disk; useful for recovery or offline work |
+| **B: Bootable raw recovery USB + HTTP raw image or registry** | A runnable rescue system that can install an internal disk by raw streaming or containerized `bootc install`; useful for recovery or offline work |
 
 Both approaches erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router contains machine-specific NetworkManager and PPPoE configuration and must only be installed on the router. The unified worker image can be installed on any worker; each installation generates its own persistent hostname on first boot.
 
@@ -384,7 +384,59 @@ sync
 
 The router recovery USB will activate its real network and PPPoE profiles when booted. Use it only on the intended router. A unified worker recovery USB can be used for fresh worker installations; each fresh installation generates its own hostname. Worker and generic lab images do not contain router PPPoE credentials.
 
-#### B3. Boot recovery USB and install the internal disk
+#### B3. Preferred on slow USB storage: stream a raw disk to the internal disk
+
+Pulling a large payload with Podman writes its layers into the recovery USB's `/var/lib/containers`. Slow concurrent reads and writes on the USB can make this impractical. Raw streaming avoids Podman and its container storage completely: the build machine serves an already-built disk, and the recovery system writes only to the internal target disk.
+
+On the build machine, reuse an **unbooted** `output/recovery.raw` from B1 if it contains the desired role. Otherwise, build a worker raw disk with the generic blueprint:
+
+```bash
+make recovery-raw PAYLOAD_REF=templocal.lan:5000/worker:1.0.0
+zstd -f output/recovery.raw -o output/worker.raw.zst
+```
+
+Check the raw image's virtual size; the target disk must be at least this large:
+
+```bash
+qemu-img info output/recovery.raw | grep 'virtual size'
+```
+
+Copy `output/worker.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
+
+On the destination machine:
+
+1. Boot the recovery USB and log in using its configured account.
+2. If the recovery USB uses the worker image, prevent its agent from temporarily joining the cluster:
+
+   ```bash
+   sudo systemctl stop k3s-agent
+   ```
+
+3. Run `lsblk` again and identify the **whole internal target disk**, not the recovery USB or one of its partitions:
+
+   ```bash
+   lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
+   ```
+
+4. Stream and decompress the image directly to that disk, replacing `/dev/nvme0n1` with the verified target:
+
+   ```bash
+   set -o pipefail
+   curl -f http://templocal.lan:5001/worker.raw.zst \
+     | zstd -dc \
+     | sudo dd of=/dev/nvme0n1 bs=16M status=progress conv=fsync
+   sync
+   ```
+
+5. Shut down, remove the recovery USB, and boot the internal disk.
+
+> **Raw-streaming destructive-operation warning:** The selected target disk is completely overwritten. Stop if its identity or capacity is uncertain. An interrupted transfer can leave a partial, unbootable installation; rerun the complete stream after correcting the problem.
+
+The worker image includes `curl`, `zstd`, and `dd`. Raw installation also retains the blueprint's login customizations and the image's bootc update reference. Use the same unbooted raw file for any number of fresh unified-worker installations; do not clone a recovery USB or other disk after it has booted and generated machine-local identity.
+
+#### B4. Alternative: boot recovery USB and use containerized bootc install
+
+Use this method when USB container-storage performance is not a problem or when registry-based installation is specifically preferred.
 
 1. Boot the destination machine from the recovery USB.
 2. Log in using the account included by the raw image's blueprint.

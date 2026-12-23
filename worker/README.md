@@ -60,6 +60,8 @@ The output is `output/worker.qcow2`. It uses the generic `blueprint.toml` for di
 
 For physical installation or recovery, use the Live USB/raw recovery workflows in the root README and select `templocal.lan:5000/worker:latest` as the payload. No interactive worker provisioning is required after installation.
 
+For slow recovery USB storage, prefer root README **Approach B3: stream a raw disk to the internal disk**. It serves a compressed, prebuilt worker disk from `templocal.lan:5001` and writes directly to the internal target, avoiding a large Podman pull into the USB's container storage. Approach B4 retains the containerized `bootc install` alternative.
+
 ## Verify
 
 After each fresh worker boots, check from the router:
