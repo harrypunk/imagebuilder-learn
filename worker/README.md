@@ -58,7 +58,13 @@ make worker-qcow2 TAG=latest
 
 The output is `output/worker.qcow2`. It uses the generic `blueprint.toml` for disposable lab login access. Attach the VM NIC to the development LAN; isolated or user-mode NAT networking is not a substitute for connectivity to `192.168.249.1`.
 
-For physical installation or recovery, use the Live USB/raw recovery workflows in the root README and select `templocal.lan:5000/worker:latest` as the payload. No interactive worker provisioning is required after installation.
+To generate the corresponding raw worker disk:
+
+```bash
+make worker-raw TAG=latest
+```
+
+The output is `output/worker.raw`, also using the generic blueprint. For physical installation or recovery, use the Live USB/raw recovery workflows in the root README and select `templocal.lan:5000/worker:latest` as the payload. No interactive worker provisioning is required after installation.
 
 For slow recovery USB storage, prefer root README **Approach B3: stream a raw disk to the internal disk**. It serves a compressed, prebuilt worker disk from `templocal.lan:5001` and writes directly to the internal target, avoiding a large Podman pull into the USB's container storage. Approach B4 retains the containerized `bootc install` alternative.
 

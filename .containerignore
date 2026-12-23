@@ -1,4 +1,6 @@
 .git
 node_modules
 **/*.qcow2
+**/*.raw
+**/*.raw.zst
 router/env.json

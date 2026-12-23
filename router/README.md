@@ -127,7 +127,7 @@ make router-image
 make router-qcow2
 ```
 
-The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`.
+The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`. For a physical installation or recovery disk, run `make router-raw`; the output is `output/router.raw` and uses `router/blueprint.toml`.
 
 The image declares an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory under `/var/home/admin`.
 

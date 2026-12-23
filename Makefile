@@ -41,9 +41,9 @@ skopeo copy --dest-tls-verify=false \
 	docker://$(1)
 endef
 
-.PHONY: image qcow2 run login push k3s-artifacts-image k3s-artifacts-push \
-	router-config router-image router-qcow2 router-run router-push \
-	worker-image worker-qcow2 worker-push clean recovery-raw
+.PHONY: image qcow2 raw run login push k3s-artifacts-image k3s-artifacts-push \
+	router-config router-image router-qcow2 router-raw router-run router-push \
+	worker-image worker-qcow2 worker-raw worker-push clean
 
 image:
 	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -51,8 +51,8 @@ image:
 qcow2:
 	$(call build_image,$(PAYLOAD_REF),$(CURDIR)/blueprint.toml,disk,qcow2)
 
-recovery-raw:
-	$(call build_image,$(PAYLOAD_REF),$(CURDIR)/blueprint.toml,recovery,raw)
+raw:
+	$(call build_image,$(PAYLOAD_REF),$(CURDIR)/blueprint.toml,disk,raw)
 
 run:
 	$(call run_qemu,$(QCOW2),2222)
@@ -80,6 +80,9 @@ router-image:
 router-qcow2:
 	$(call build_image,$(ROUTER_REF),$(CURDIR)/router/blueprint.toml,router,qcow2)
 
+router-raw:
+	$(call build_image,$(ROUTER_REF),$(CURDIR)/router/blueprint.toml,router,raw)
+
 router-run:
 	$(call run_qemu,$(ROUTER_QCOW2),2223)
 
@@ -93,6 +96,9 @@ worker-image:
 
 worker-qcow2:
 	$(call build_image,$(WORKER_REF),$(CURDIR)/blueprint.toml,worker,qcow2)
+
+worker-raw:
+	$(call build_image,$(WORKER_REF),$(CURDIR)/blueprint.toml,worker,raw)
 
 worker-push:
 	$(call push_image,$(WORKER_REF))

@@ -50,11 +50,12 @@ podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerf
 podman build --network=host -t templocal.lan:5000/worker:latest -f worker/Containerfile .
 ```
 
-The root Makefile wraps the same commands and the QCOW2 builds:
+The root Makefile wraps the same commands and the QCOW2/raw builds:
 
 ```bash
 make image          # Generic container
 make qcow2          # output/disk.qcow2, built in a VM
+make raw            # output/disk.raw with the generic blueprint
 make run            # Generic QEMU VM, SSH port 2222
 make login          # Rootless Skopeo registry login
 make push           # Publish generic image with Skopeo
@@ -65,15 +66,17 @@ make k3s-artifacts-push   # Publish them for router and future worker builds
 make router-config  # Generate static NetworkManager profiles
 make router-image   # Build router container
 make router-qcow2   # output/router.qcow2, built in a VM
+make router-raw     # output/router.raw with the router blueprint
 make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router image with Skopeo
 
 make worker-image   # Build the unified k3s agent container
 make worker-qcow2   # output/worker.qcow2 for GNOME Boxes
+make worker-raw     # output/worker.raw with the generic blueprint
 make worker-push    # Publish worker image with Skopeo
 ```
 
-Import any QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and all VM disks. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2 images while allowing generated NetworkManager files into the router build context.
+Import any QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and all disk images. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2/raw/compressed-raw images while allowing generated NetworkManager files into the router build context.
 
 ## Stage 1: Build and boot a VM
 
@@ -391,14 +394,14 @@ Pulling a large payload with Podman writes its layers into the recovery USB's `/
 On the build machine, reuse an **unbooted** `output/recovery.raw` from B1 if it contains the desired role. Otherwise, build a worker raw disk with the generic blueprint:
 
 ```bash
-make recovery-raw PAYLOAD_REF=templocal.lan:5000/worker:1.0.0
-zstd -f output/recovery.raw -o output/worker.raw.zst
+make worker-raw TAG=latest
+zstd -f output/worker.raw -o output/worker.raw.zst
 ```
 
 Check the raw image's virtual size; the target disk must be at least this large:
 
 ```bash
-qemu-img info output/recovery.raw | grep 'virtual size'
+qemu-img info output/worker.raw | grep 'virtual size'
 ```
 
 Copy `output/worker.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
