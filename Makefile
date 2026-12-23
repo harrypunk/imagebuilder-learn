@@ -2,6 +2,7 @@ REGISTRY ?= templocal.lan:5000
 TAG ?= latest
 PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:$(TAG)
 ROUTER_REF ?= $(REGISTRY)/router:$(TAG)
+K3S_ARTIFACT_REF ?= $(REGISTRY)/k3s-artifacts:v1.37.4-k3s1
 OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
@@ -38,8 +39,8 @@ skopeo copy --dest-tls-verify=false \
 	docker://$(1)
 endef
 
-.PHONY: image qcow2 run login push router-config router-image router-qcow2 router-run \
-	router-push clean recovery-raw
+.PHONY: image qcow2 run login push k3s-artifacts-image k3s-artifacts-push \
+	router-config router-image router-qcow2 router-run router-push clean recovery-raw
 
 image:
 	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -59,11 +60,19 @@ login:
 push:
 	$(call push_image,$(PAYLOAD_REF))
 
+k3s-artifacts-image:
+	podman build --network=host -t "$(K3S_ARTIFACT_REF)" -f k3s/Containerfile .
+
+k3s-artifacts-push:
+	$(call push_image,$(K3S_ARTIFACT_REF))
+
 router-config:
 	bun run router/generate.ts
 
 router-image:
-	podman build --network=host -t "$(ROUTER_REF)" -f router/Containerfile .
+	podman build --network=host \
+		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
+		-t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:
 	$(call build_image,$(ROUTER_REF),$(CURDIR)/router/blueprint.toml,router,qcow2)

@@ -271,7 +271,7 @@ The permanent registry endpoint is `http://registry.lan:80`; the port may be omi
 
 ## k3s control plane
 
-The image uses these existing LAN artifacts:
+The router and future workers share the versioned OCI artifact image `templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1`. `k3s/Containerfile` builds it from these existing LAN artifacts:
 
 | Artifact | HTTP source |
 | --- | --- |
@@ -279,9 +279,15 @@ The image uses these existing LAN artifacts:
 | Air-gap images | `http://templocal.lan:5001/k3s-airgap-images-amd64.tar.gz` |
 | Checksums | `http://templocal.lan:5001/sha256sum-amd64.txt` |
 
-The downloaded binary and archive are verified against `sha256sum-amd64.txt` during the container build. The archive remains gzip-compressed; k3s supports `.tar.gz` air-gap archives directly, so no zstd conversion is needed.
+The binary and archive are verified against `sha256sum-amd64.txt` when the artifact image is built. Its final `scratch` stage contains only `/k3s`, `/k3s-airgap-images-amd64.tar.gz`, and `/sha256sum-amd64.txt`. The archive remains gzip-compressed; k3s supports `.tar.gz` air-gap archives directly, so no zstd conversion is needed.
 
-`make router-image` uses host networking so the build can reach HTTP services bound to host-local LAN addresses, including `templocal.lan:5001` when it runs on the build machine.
+Build and publish the artifact before building its first consumer, and whenever the k3s artifacts change:
+
+```bash
+make k3s-artifacts-image k3s-artifacts-push
+```
+
+The artifact tag is deliberately independent of `TAG` used for router releases. `router/Containerfile` consumes it with `COPY --from=k3s-artifacts`; future workers can reuse those two instructions without downloading the files again or inheriting router configuration. Artifact builds and router builds use host networking so they can reach HTTP services bound to host-local LAN addresses.
 
 Image-managed files:
 

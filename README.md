@@ -12,7 +12,8 @@ Do not start with a custom installer ISO. A VM separates bootc concepts from dis
 ## Tools and concepts
 
 - **Containerfile**: defines packages, services, and configuration for the server.
-- **Podman**: builds and publishes the container image.
+- **OCI artifact image**: carries shared, verified files that role images consume with `COPY --from`.
+- **Podman**: builds and publishes container and artifact images.
 - **`image-builder`**: converts the container into VM or raw disk images.
 - **`bootc`**: installs the image and manages later updates and rollbacks.
 - **Anaconda**: Fedora's optional external installer; useful for interactive or offline custom ISOs, but not required for basic bootc installation.
@@ -21,7 +22,7 @@ Container builds, registry publication, and VM/raw generation run rootless. `ima
 
 ## Run everything from the repository root
 
-The repository root is the Podman build context for both images. This lets them share `config/dnf/`, `.containerignore`, and the ignored `output/` directory without copying files from parent directories.
+The repository root is the Podman build context for all images. This lets them share `config/dnf/`, `.containerignore`, and the ignored `output/` directory without copying files from parent directories.
 
 Before building the router, create its values file and edit the interface names and PPPoE settings:
 
@@ -37,6 +38,11 @@ Raw Podman commands (run `make router-config` before the router command):
 # Generic lab image
 podman build -t localhost/fedora-lab:45 -f Containerfile .
 
+# Shared k3s artifact image; build and publish it before its first consumer
+podman build --network=host \
+  -t templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1 \
+  -f k3s/Containerfile .
+
 # Router image; paths in router/Containerfile are relative to this root context
 podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
 ```
@@ -49,6 +55,9 @@ make qcow2          # output/disk.qcow2, built in a VM
 make run            # Generic QEMU VM, SSH port 2222
 make login          # Rootless Skopeo registry login
 make push           # Publish generic image with Skopeo
+
+make k3s-artifacts-image  # Build the version-pinned shared k3s files
+make k3s-artifacts-push   # Publish them for router and future worker builds
 
 make router-config  # Generate static NetworkManager profiles
 make router-image   # Build router container
