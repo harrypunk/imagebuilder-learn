@@ -85,7 +85,7 @@ k3s-artifacts-push:
 router-config:
 	bun run router/generate.ts
 
-router-image:
+router-image: router-config
 	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
 		-t "$(ROUTER_REF)" -f router/Containerfile .

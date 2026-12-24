@@ -127,6 +127,8 @@ make router-image
 make router-qcow2
 ```
 
+`router-image` depends on `router-config`, so running `make router-image` alone is safe: it regenerates the NetworkManager profiles before invoking Podman. The explicit `router-config` step above is optional when using the Make targets, but remains required before a raw `podman build` command.
+
 The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`. For a physical installation or recovery disk, run `make router-raw`; the output is `output/router.raw` and uses `router/blueprint.toml`.
 
 QCOW2 and raw builds declare an `admin` user through `router/blueprint.toml`, with password `fedora`, membership in `wheel` for `sudo`, and the configured SSH key. The container no longer creates users or resets passwords through a boot-time service. Do not use `fedora` outside this home lab.

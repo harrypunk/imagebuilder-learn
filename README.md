@@ -72,7 +72,7 @@ make k3s-artifacts-image  # Build the version-pinned shared k3s files
 make k3s-artifacts-push   # Publish them for router and future worker builds
 
 make router-config  # Generate static NetworkManager profiles
-make router-image   # Build router container
+make router-image   # Generate NetworkManager profiles, then build router
 make router-qcow2   # output/router.qcow2, built in a VM
 make router-raw     # output/router.raw with the router blueprint
 make router-run     # Router QEMU VM, SSH port 2223
