@@ -44,9 +44,29 @@ skopeo copy --dest-tls-verify=false \
 	docker://$(1)
 endef
 
+# $(1): selected local image reference, $(2): role repository to clean
+# Keep the selected tag and latest; remove other tags for that role only.
+# Named <none> entries are removed by ID to avoid ambiguous references.
+define release_latest
+set -e; \
+if [ "$(1)" != "$(2):latest" ]; then \
+	podman tag "$(1)" "$(2):latest"; \
+fi; \
+for entry in $$(podman images --format '{{.ID}}|{{.Repository}}:{{.Tag}}'); do \
+	id=$${entry%%|*}; \
+	ref=$${entry#*|}; \
+	case "$$ref" in \
+		"$(1)"|"$(2):latest") ;; \
+		"$(2):<none>") podman image rm "$$id" ;; \
+		"$(2):"*) podman image rm "$$ref" ;; \
+	esac; \
+done
+endef
+
 .PHONY: image qcow2 raw run login push k3s-artifacts-image k3s-artifacts-push \
 	router-config router-image router-qcow2 router-raw router-run router-push \
-	worker-image worker-qcow2 worker-raw worker-push clean
+	router-latest worker-image worker-qcow2 worker-raw worker-push worker-latest \
+	prune-dangling clean
 
 image:
 	podman build --pull=never -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -92,6 +112,9 @@ router-run:
 router-push:
 	$(call push_image,$(ROUTER_REF))
 
+router-latest:
+	$(call release_latest,$(ROUTER_REF),$(REGISTRY)/router)
+
 worker-image:
 	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
@@ -105,6 +128,13 @@ worker-raw:
 
 worker-push:
 	$(call push_image,$(WORKER_REF))
+
+worker-latest:
+	$(call release_latest,$(WORKER_REF),$(REGISTRY)/worker)
+
+prune-dangling:
+	podman images --filter dangling=true
+	podman image prune
 
 clean:
 	rm -rf "$(OUTPUT_DIR)"
