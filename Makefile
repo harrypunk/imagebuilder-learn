@@ -56,7 +56,7 @@ endef
 
 .PHONY: image qcow2 raw run login push k3s-artifacts-image k3s-artifacts-push \
 	router-config router-image router-qcow2 router-raw router-run router-push \
-	worker-image worker-qcow2 worker-raw worker-push prune-dangling clean
+	worker-image worker-qcow2 worker-raw worker-push compress-raw prune-dangling clean
 
 image:
 	podman build --pull=never -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -115,6 +115,13 @@ worker-raw:
 
 worker-push:
 	$(call push_release,$(WORKER_REF),$(REGISTRY)/worker,$(WORKER_TAG))
+
+compress-raw:
+	set -e; \
+	for image in "$(OUTPUT_DIR)"/*.raw; do \
+		test -f "$$image" || continue; \
+		zstd -f "$$image" -o "$$image.zst"; \
+	done
 
 prune-dangling:
 	podman images --filter dangling=true

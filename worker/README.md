@@ -60,7 +60,7 @@ make worker-qcow2 NODE=worker-1
 make worker-raw NODE=worker-2
 ```
 
-Use the QCOW2 file in GNOME Boxes. For physical installation, use root README **Stage 3, Method 1: HTTP raw streaming** with the corresponding `NODE.raw` file. Install each raw disk only on its intended node.
+Use the QCOW2 file in GNOME Boxes. For physical installation, run `make compress-raw` to create the corresponding `NODE.raw.zst`, then use root README **Stage 3, Method 1: HTTP raw streaming**. Install each raw disk only on its intended node.
 
 To add another worker, copy a blueprint, replace the hostname and `node-name`, and build with the new `NODE` name. The container image does not need to change.
 

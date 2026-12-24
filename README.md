@@ -81,6 +81,7 @@ make router-push    # Publish router semver and latest with Skopeo
 make worker-image   # Build the unified k3s agent container
 make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
 make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw
+make compress-raw   # Compress every output/*.raw to output/*.raw.zst
 make worker-push    # Publish worker semver and latest with Skopeo
 make prune-dangling # List and confirm removal of unused <none>:<none> images
 ```
@@ -337,10 +338,10 @@ This method avoids a Podman pull entirely. The build machine creates and compres
    Use the original, unbooted raw file on the build machine, not a copy of a USB or disk after it has booted and generated machine-local identity:
 
    ```bash
-   zstd -f output/worker-1.raw -o output/worker-1.raw.zst
+   make compress-raw
    ```
 
-   Copy `output/worker-1.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
+   This creates a `.zst` alongside every `output/*.raw` and leaves the original raw images intact. Copy the selected `output/worker-1.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
 
 4. **Boot the recovery environment on the destination machine.**
 
