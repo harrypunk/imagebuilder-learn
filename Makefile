@@ -1,8 +1,9 @@
 REGISTRY ?= templocal.lan:5000
-TAG ?= latest
-PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:$(TAG)
-ROUTER_REF ?= $(REGISTRY)/router:$(TAG)
-WORKER_REF ?= $(REGISTRY)/worker:$(TAG)
+PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:45
+ROUTER_TAG ?= 3.0.0
+WORKER_TAG ?= 2.0.0
+ROUTER_REF ?= $(REGISTRY)/router:$(ROUTER_TAG)
+WORKER_REF ?= $(REGISTRY)/worker:$(WORKER_TAG)
 K3S_ARTIFACT_REF ?= $(REGISTRY)/k3s-artifacts:v1.37.4-k3s1
 NODE ?= worker-1
 WORKER_BLUEPRINT ?= $(CURDIR)/worker/blueprints/$(NODE).toml

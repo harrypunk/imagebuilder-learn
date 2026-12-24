@@ -52,10 +52,10 @@ podman build --pull=never --network=host \
   -f k3s/Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-podman build --pull=never --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
+podman build --pull=never --network=host -t templocal.lan:5000/router:3.0.0 -f router/Containerfile .
 
 # Unified k3s worker image
-podman build --pull=never --network=host -t templocal.lan:5000/worker:latest -f worker/Containerfile .
+podman build --pull=never --network=host -t templocal.lan:5000/worker:2.0.0 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2/raw builds:
@@ -83,6 +83,8 @@ make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
 make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw
 make worker-push    # Publish worker image with Skopeo
 ```
+
+Default image references are `fedora-bootc:45`, `router:3.0.0`, and `worker:2.0.0`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable.
 
 Import any QCOW2 file into GNOME Boxes instead of using `make run` if preferred. `make clean` removes the shared output directory, generated router configuration, and all disk images. `.containerignore` excludes `.git`, `node_modules`, the real router values file, and QCOW2/raw/compressed-raw images while allowing generated NetworkManager files into the router build context.
 
@@ -296,7 +298,7 @@ This method avoids a Podman pull entirely. The build machine creates and compres
    For the unified worker:
 
    ```bash
-   make worker-raw NODE=worker-1 TAG=latest
+   make worker-raw NODE=worker-1
    ```
 
    The output is `output/worker-1.raw` with `worker/blueprints/worker-1.toml`. Set `NODE=worker-2` to produce `output/worker-2.raw` with its own static identity. Use `make router-raw` for `output/router.raw` and `router/blueprint.toml`, or `make raw` for the generic `output/disk.raw`.
@@ -373,7 +375,7 @@ Raw installation retains the blueprint's login customizations, static hostname/k
 Set the desired payload and run it with access to the host's devices and rootful container storage:
 
 ```bash
-export PAYLOAD_REF=templocal.lan:5000/worker:latest
+export PAYLOAD_REF=templocal.lan:5000/worker:2.0.0
 
 sudo podman run --rm \
   --privileged \

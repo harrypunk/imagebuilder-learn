@@ -45,17 +45,19 @@ Build and publish the shared artifact if needed, then build the unified worker c
 
 ```bash
 make k3s-artifacts-image k3s-artifacts-push
-make worker-image worker-push TAG=latest
+make worker-image worker-push
 ```
+
+The default is `WORKER_TAG=2.0.0`; override it only when intentionally publishing a different worker release. Router releases use the independent `ROUTER_TAG` value instead.
 
 Build a disk for a specific node by setting `NODE`:
 
 ```bash
 # output/worker-1.qcow2, using worker/blueprints/worker-1.toml
-make worker-qcow2 NODE=worker-1 TAG=latest
+make worker-qcow2 NODE=worker-1
 
 # output/worker-2.raw, using worker/blueprints/worker-2.toml
-make worker-raw NODE=worker-2 TAG=latest
+make worker-raw NODE=worker-2
 ```
 
 Use the QCOW2 file in GNOME Boxes. For physical installation, use root README **Stage 3, Method 1: HTTP raw streaming** with the corresponding `NODE.raw` file. Install each raw disk only on its intended node.

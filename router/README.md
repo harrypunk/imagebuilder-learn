@@ -195,7 +195,7 @@ make router-push
 To build and publish a specific tag for a controlled upgrade:
 
 ```bash
-make router-image router-push TAG=fix-admin
+make router-image router-push ROUTER_TAG=fix-admin
 ```
 
 Replace `fix-admin` with the intended published tag. The installed router tracks the image reference selected during installation, such as `templocal.lan:5000/router:latest`.
@@ -248,7 +248,7 @@ Build and publish the artifact before building its first consumer, and whenever 
 make k3s-artifacts-image k3s-artifacts-push
 ```
 
-The artifact tag is deliberately independent of `TAG` used for router releases. `router/Containerfile` consumes it with `COPY --from=k3s-artifacts`; future workers can reuse those two instructions without downloading the files again or inheriting router configuration. Artifact builds and router builds use host networking so they can reach HTTP services bound to host-local LAN addresses.
+The artifact tag is deliberately independent of `ROUTER_TAG` used for router releases. `router/Containerfile` consumes it with `COPY --from=k3s-artifacts`; future workers can reuse those two instructions without downloading the files again or inheriting router configuration. Artifact builds and router builds use host networking so they can reach HTTP services bound to host-local LAN addresses.
 
 Image-managed files:
 
@@ -274,7 +274,7 @@ Traefik is disabled declaratively and will be actively uninstalled from an exist
 Build and publish a new tag from the repository root:
 
 ```bash
-make router-image router-push TAG=test-k3s-import
+make router-image router-push ROUTER_TAG=test-k3s-import
 ```
 
 On the router, follow **Manual upgrade** in the root README with tag `test-k3s-import`, then review k3s after reboot.
