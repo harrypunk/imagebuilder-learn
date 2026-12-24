@@ -64,9 +64,9 @@ To generate the corresponding raw worker disk:
 make worker-raw TAG=latest
 ```
 
-The output is `output/worker.raw`, also using the generic blueprint. For physical installation or recovery, use the Live USB/raw recovery workflows in the root README and select `templocal.lan:5000/worker:latest` as the payload. No interactive worker provisioning is required after installation.
+The output is `output/worker.raw`, also using the generic blueprint. For physical installation or recovery, use root README **Stage 3, Method 1: HTTP raw streaming**. It serves `worker.raw.zst` from `templocal.lan:5001` and streams it directly to the internal target, avoiding a large Podman pull into recovery USB storage. Root Stage 3, Method 2 briefly covers the containerized `bootc install` alternative using `templocal.lan:5000/worker:latest`.
 
-For slow recovery USB storage, prefer root README **Approach B3: stream a raw disk to the internal disk**. It serves a compressed, prebuilt worker disk from `templocal.lan:5001` and writes directly to the internal target, avoiding a large Podman pull into the USB's container storage. Approach B4 retains the containerized `bootc install` alternative.
+No interactive worker provisioning is required after either installation method.
 
 ## Verify
 

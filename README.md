@@ -4,7 +4,7 @@ This guide uses **Podman** and the DNF-installed **`image-builder` CLI** to lear
 
 1. Build and boot a server in a VM.
 2. Publish updates and practise rollback.
-3. Install physical machines with a Live USB or a bootable recovery USB.
+3. Install physical machines using HTTP raw streaming or containerized `bootc install`.
 4. Optionally learn custom Anaconda installer ISOs later.
 
 Do not start with a custom installer ISO. A VM separates bootc concepts from disk-installer complexity.
@@ -235,193 +235,79 @@ Reboot production machines in controlled groups. A bootc rollback is not a subst
 
 ## Stage 3: Install physical machines without Anaconda
 
-Use this stage only after the VM workflow is comfortable. Two USB approaches are useful for routers and workers:
+Use this stage after the VM workflow is comfortable. Two installation methods are available:
 
-| USB type | Best use |
+| Method | Best use |
 | --- | --- |
-| **A: Fedora Live/rescue USB + registry** | Simplest installer; install any available router or worker image without building a custom ISO |
-| **B: Bootable raw recovery USB + HTTP raw image or registry** | A runnable rescue system that can install an internal disk by raw streaming or containerized `bootc install`; useful for recovery or offline work |
+| **1: HTTP raw streaming (recommended)** | A few physical machines, slow recovery USBs, and low-RAM installer environments; streams directly to the target with little local file I/O |
+| **2: Containerized `bootc install`** | Fast installer storage or an already-available payload image; retains the native OCI-image installation workflow |
 
-Both approaches erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router contains machine-specific NetworkManager and PPPoE configuration and must only be installed on the router. The unified worker image can be installed on any worker; each installation generates its own persistent hostname on first boot.
+Both methods erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router contains machine-specific NetworkManager and PPPoE configuration and must only be installed on the router. The unified worker image can be installed on any fresh worker; each generates its own persistent hostname on first boot.
 
-### Approach A: Live USB + registry
+### Method 1: Stream a compressed raw image over HTTP (recommended)
 
-You need:
+This method avoids a Podman pull entirely. The build machine creates and compresses the disk, `templocal.lan:5001` serves it, and the recovery system performs one streaming decompression and write to the internal disk. It does not store the payload on the recovery USB and needs no custom Anaconda ISO.
 
-- A published payload image accessible from a registry.
-- A standard Fedora Live/rescue USB with network access and Podman.
-- A public copy of `bootc-lab.pub` available in the Live session.
-- A target machine whose entire internal disk can be erased.
+1. **Build the role's raw image on the build machine.**
 
-The Live USB is only the installation environment. Your custom server image replaces the target disk's operating system; no GUI workstation is installed. For the LAN's HTTP registries, configure the matching insecure-registry setting in the Live session before pulling.
-
-#### A1. Identify the target disk
-
-Boot the Live USB on the target machine and run:
-
-```bash
-lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
-```
-
-Set the registry reference again in this new shell:
-
-```bash
-export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
-```
-
-Copy the **public** key into the Live session at `$HOME/.ssh/bootc-lab.pub`. Keep the private key on your administration machine.
-
-#### A2. Run bootc's built-in disk installer
-
-The following command runs `bootc install` from inside the image being installed:
-
-```bash
-sudo podman run --rm \
-  --privileged \
-  --pid=host \
-  --ipc=host \
-  --security-opt label=disable \
-  -v /var/lib/containers:/var/lib/containers \
-  -v /dev:/dev \
-  -v "$HOME/.ssh/bootc-lab.pub:/run/bootc-authorized_keys:ro" \
-  "$PAYLOAD_REF" \
-  bootc install to-disk \
-    --filesystem ext4 \
-    --root-ssh-authorized-keys /run/bootc-authorized_keys \
-    /dev/sdX
-```
-
-> **Destructive-operation warning:** Replace `/dev/sdX` with the verified **whole target disk**, such as `/dev/nvme0n1` or `/dev/sda`, never one of its partitions. This operation erases the target. Stop if you are uncertain. Do not add `--wipe` merely to bypass a warning without checking the disk again.
-
-This direct installer provides a simple disk layout. Use an external installer such as Anaconda for more complex storage requirements.
-
-Because the container was run as `"$PAYLOAD_REF"`, the installed server tracks that registry reference for future `bootc update` operations.
-
-#### A3. Boot and repeat
-
-1. Shut down after installation.
-2. Remove the Live USB.
-3. Boot from the internal disk.
-4. From the administration machine, connect using its private key:
+   For the unified worker:
 
    ```bash
-   ssh -i ~/.ssh/bootc-lab root@SERVER_IP
+   make worker-raw TAG=latest
    ```
 
-5. Set a unique hostname:
+   The output is `output/worker.raw` with the generic `blueprint.toml`. Use `make router-raw` for `output/router.raw` and `router/blueprint.toml`, or `make raw` for the generic `output/disk.raw`.
+
+   Raw images are sparse on the build host: their apparent size may be 10 GiB while allocated host storage is smaller. Compression reduces storage and transfer size, but installation still writes the full virtual size to the target. Check that the target is large enough:
 
    ```bash
-   hostnamectl set-hostname server01
+   qemu-img info output/worker.raw | grep 'virtual size'
    ```
 
-Repeat for each compatible machine. This avoids building a custom ISO, but disk selection and machine configuration are manual. Private registries also require appropriate pull credentials on the installed servers.
+2. **Prepare a recovery USB if needed.**
 
-### Approach B: Bootable raw recovery USB
-
-This USB is an already-installed, bootable system. It can be used for recovery by itself, or as the environment for a second installation onto an internal disk. The VM is not required.
-
-#### B1. Build a raw recovery image
-
-Select the role's container and blueprint. For the generic lab/worker image, use `blueprint.toml`; for the router, use the router image and `router/blueprint.toml`:
-
-```bash
-# Router example; use the appropriate worker reference/blueprint for workers.
-export PAYLOAD_REF=templocal.lan:5000/router:45
-export BLUEPRINT="$PWD/router/blueprint.toml"
-
-image-builder build \
-  --in-vm \
-  --bootc-ref "$PAYLOAD_REF" \
-  --bootc-default-fs ext4 \
-  --blueprint "$BLUEPRINT" \
-  --output-dir "$PWD/output" \
-  --output-name recovery \
-  raw
-```
-
-Output:
-
-```text
-output/recovery.raw
-```
-
-#### Raw image size and sparse blocks
-
-The default raw image has a 10 GiB virtual size, but it is **sparse**: empty blocks may consume no host disk space. Compare:
-
-```bash
-ls -lh output/recovery.raw   # Apparent/virtual size
-du -h output/recovery.raw    # Allocated host disk space
-```
-
-For example, a 10G sparse file may occupy only about 2.2G on the build host. Writing it with `dd`, however, still writes the full 10G to the USB device.
-
-For smaller recovery media, rebuild with an explicit size such as `--image-size "4 GiB"` and test the result. Do not shrink the existing image with `qemu-img resize`, because its partitions and filesystems would not be resized safely. Leave enough room for the intended use; recovery-only media needs less space than a system expected to stage bootc updates.
-
-Compression reduces storage and transfer size, but not the size written to USB:
-
-```bash
-zstd -f output/recovery.raw -o output/recovery.raw.zst
-```
-
-A `generic-iso` can use a compressed live filesystem, but it requires separate live-boot and initramfs configuration; it is not a drop-in replacement for this raw recovery image.
-
-Do not write a QCOW2 file directly to USB. The raw image includes the selected blueprint's login customizations, so the router example accepts the disposable `admin`/`fedora` login.
-
-#### B2. Write the raw image to USB
-
-Identify the USB stick independently from any future target disk:
-
-```bash
-lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
-```
-
-Unmount the USB stick, then write to its whole device:
-
-```bash
-sudo dd if=output/recovery.raw of=/dev/sdX bs=4M status=progress conv=fsync
-sync
-```
-
-> **USB destructive-operation warning:** `/dev/sdX` is the USB stick in this command. Verify it carefully; all its existing contents will be erased.
-
-The router recovery USB will activate its real network and PPPoE profiles when booted. Use it only on the intended router. A unified worker recovery USB can be used for fresh worker installations; each fresh installation generates its own hostname. Worker and generic lab images do not contain router PPPoE credentials.
-
-#### B3. Preferred on slow USB storage: stream a raw disk to the internal disk
-
-Pulling a large payload with Podman writes its layers into the recovery USB's `/var/lib/containers`. Slow concurrent reads and writes on the USB can make this impractical. Raw streaming avoids Podman and its container storage completely: the build machine serves an already-built disk, and the recovery system writes only to the internal target disk.
-
-On the build machine, reuse an **unbooted** `output/recovery.raw` from B1 if it contains the desired role. Otherwise, build a worker raw disk with the generic blueprint:
-
-```bash
-make worker-raw TAG=latest
-zstd -f output/worker.raw -o output/worker.raw.zst
-```
-
-Check the raw image's virtual size; the target disk must be at least this large:
-
-```bash
-qemu-img info output/worker.raw | grep 'virtual size'
-```
-
-Copy `output/worker.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
-
-On the destination machine:
-
-1. Boot the recovery USB and log in using its configured account.
-2. If the recovery USB uses the worker image, prevent its agent from temporarily joining the cluster:
-
-   ```bash
-   sudo systemctl stop k3s-agent
-   ```
-
-3. Run `lsblk` again and identify the **whole internal target disk**, not the recovery USB or one of its partitions:
+   A standard Fedora Live/rescue USB with `curl`, `zstd`, and `dd` is sufficient. Alternatively, write an unbooted role raw image to a USB stick to obtain a runnable recovery system. First identify the USB device independently from any installation target:
 
    ```bash
    lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
    ```
 
-4. Stream and decompress the image directly to that disk, replacing `/dev/nvme0n1` with the verified target:
+   Then write it, replacing `/dev/sdX` with the verified **whole USB device**:
+
+   ```bash
+   sudo dd if=output/worker.raw of=/dev/sdX bs=4M status=progress conv=fsync
+   sync
+   ```
+
+   This erases the USB. A router recovery USB activates the real router network and PPPoE profiles, so use it only on the intended router. A worker recovery USB starts its normal services; stop its agent during recovery as shown below.
+
+3. **Compress and publish the installation image.**
+
+   Use the original, unbooted raw file on the build machine, not a copy of a USB or disk after it has booted and generated machine-local identity:
+
+   ```bash
+   zstd -f output/worker.raw -o output/worker.raw.zst
+   ```
+
+   Copy `output/worker.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
+
+4. **Boot the recovery environment on the destination machine.**
+
+   Log in with the recovery image's configured account. If it uses the worker image, prevent its agent from temporarily joining the cluster:
+
+   ```bash
+   sudo systemctl stop k3s-agent
+   ```
+
+   Identify the **whole internal target disk**, not the recovery USB or one of its partitions:
+
+   ```bash
+   lsblk -d -o NAME,SIZE,MODEL,SERIAL,TRAN
+   ```
+
+5. **Stream directly to the internal disk.**
+
+   Replace `/dev/nvme0n1` with the verified target:
 
    ```bash
    set -o pipefail
@@ -431,26 +317,34 @@ On the destination machine:
    sync
    ```
 
-5. Shut down, remove the recovery USB, and boot the internal disk.
+   > **Destructive-operation warning:** The selected target disk is completely overwritten. Stop if its identity or capacity is uncertain. An interrupted transfer can leave a partial, unbootable installation; rerun the complete stream after correcting the problem.
 
-> **Raw-streaming destructive-operation warning:** The selected target disk is completely overwritten. Stop if its identity or capacity is uncertain. An interrupted transfer can leave a partial, unbootable installation; rerun the complete stream after correcting the problem.
+6. **Shut down, remove the recovery USB, and boot the internal disk.**
 
-The worker image includes `curl`, `zstd`, and `dd`. Raw installation also retains the blueprint's login customizations and the image's bootc update reference. Use the same unbooted raw file for any number of fresh unified-worker installations; do not clone a recovery USB or other disk after it has booted and generated machine-local identity.
+Raw installation retains the blueprint's login customizations and the image's bootc update reference. The same unbooted worker raw file can install any number of fresh workers without interactive provisioning. Do not clone an already booted disk because that also clones its machine ID, generated hostname, and k3s identity.
 
-#### B4. Alternative: boot recovery USB and use containerized bootc install
+### Method 2: Containerized bootc install (alternative)
 
-Use this method when USB container-storage performance is not a problem or when registry-based installation is specifically preferred.
+`bootc install to-disk` must run inside the OCI image being installed. Running `sudo bootc install to-disk` directly from a booted recovery USB does not clone that USB and normally fails because it is not in the required container environment.
 
-1. Boot the destination machine from the recovery USB.
-2. Log in using the account included by the raw image's blueprint.
-3. Make the role's container available again, either from the LAN registry or by importing an OCI/Docker image archive with Podman. The raw USB does **not** automatically contain a reusable Podman copy of its own OS image. Apply the same HTTP insecure-registry configuration as Approach A when using the LAN registry.
-4. Run `lsblk` again and identify the **internal target disk**, not the recovery USB.
-5. Set `PAYLOAD_REF` to the role being installed, make `bootc-lab.pub` available in the session, and run the containerized installation command from **A2**.
-6. Shut down, remove the recovery USB, and boot the internal disk.
+Set the desired payload and run it with access to the host's devices and rootful container storage:
 
-The direct installation in step 5 does not inherit the raw image's blueprint users. The A2 command's `--root-ssh-authorized-keys` option supplies login access to the new internal installation.
+```bash
+export PAYLOAD_REF=templocal.lan:5000/worker:latest
 
-A generic recovery USB can install different worker images from the registry. Separate USB sticks are optional: use a router-specific stick for router recovery, and a generic or worker-oriented stick for worker installation and recovery.
+sudo podman run --rm \
+  --privileged \
+  --pid=host \
+  --security-opt label=disable \
+  -v /var/lib/containers:/var/lib/containers \
+  -v /dev:/dev \
+  "$PAYLOAD_REF" \
+  bootc install to-disk --filesystem ext4 /dev/sdX
+```
+
+Replace `/dev/sdX` with the verified whole target disk; it will be erased. The installed system tracks `PAYLOAD_REF` for later bootc updates. This direct installation does not inherit a raw recovery image's blueprint users, so provide login credentials separately when needed, such as with `--root-ssh-authorized-keys`.
+
+This method is less suitable for a USB installer because Podman must pull and unpack the full OCI payload into `/var/lib/containers` on the recovery device unless it is already present. That creates substantial reads, writes, temporary storage use, and page-cache pressure on slow flash media; the raw USB does not automatically contain a reusable Podman copy of its own OS image. Prefer it when the installer has fast storage, adequate space and RAM, or the payload is already available locally.
 
 ## Stage 4: Optional custom Anaconda ISO
 
