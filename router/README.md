@@ -232,7 +232,7 @@ The permanent registry endpoint is `http://registry.lan:80`; the port may be omi
 
 ## k3s control plane
 
-The router and future workers share the versioned OCI artifact image `templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1`. `k3s/Containerfile` builds it from these existing LAN artifacts:
+The router and future workers share the versioned OCI artifact image `localhost/k3s-artifacts:v1.37.4-k3s1`. `k3s/Containerfile` builds it from these existing LAN artifacts:
 
 | Artifact | HTTP source |
 | --- | --- |

@@ -38,7 +38,7 @@ cp router/env.example.json router/env.json
 
 `make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. The router values file and generated output are ignored by Git. The worker container is unified, but `NODE`-specific blueprints under `worker/blueprints/` produce disks with static hostnames and k3s node identities.
 
-All Makefile and documented Podman builds use `--pull=never` to enforce the air-gap boundary. Seed `quay.io/fedora/fedora-bootc:45` once on a connected build host, and build or explicitly pull the LAN k3s artifact before its consumers. A missing base or artifact then produces an error instead of silently downloading from a public registry. The `--pull=never` rule applies to LAN images as well.
+All Makefile and documented Podman builds use `--pull=never` to enforce the air-gap boundary. Seed `quay.io/fedora/fedora-bootc:45` once on a connected build host and build the local k3s artifact before its consumers. A missing local base or artifact then produces an error instead of silently downloading from a public registry. Publication is a separate explicit Skopeo copy from the local reference to the LAN registry.
 
 Raw Podman commands (run `make router-config` before the router command):
 
@@ -48,14 +48,14 @@ podman build --pull=never -t localhost/fedora-lab:45 -f Containerfile .
 
 # Shared k3s artifact image; build and publish it before its first consumer
 podman build --pull=never --network=host \
-  -t templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1 \
+  -t localhost/k3s-artifacts:v1.37.4-k3s1 \
   -f k3s/Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-podman build --pull=never --network=host -t templocal.lan:5000/router:3.0.0 -f router/Containerfile .
+podman build --pull=never --network=host -t localhost/router:3.0.0 -f router/Containerfile .
 
 # Unified k3s worker image
-podman build --pull=never --network=host -t templocal.lan:5000/worker:2.0.0 -f worker/Containerfile .
+podman build --pull=never --network=host -t localhost/worker:2.0.0 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2/raw builds:
@@ -66,7 +66,7 @@ make qcow2          # output/disk.qcow2, built in a VM
 make raw            # output/disk.raw with the generic blueprint
 make run            # Generic QEMU VM, SSH port 2222
 make login          # Rootless Skopeo registry login
-make push           # Publish generic image with Skopeo
+make push           # Publish generic semver and latest with Skopeo
 
 make k3s-artifacts-image  # Build the version-pinned shared k3s files
 make k3s-artifacts-push   # Publish them for router and future worker builds
@@ -76,20 +76,18 @@ make router-image   # Build router container
 make router-qcow2   # output/router.qcow2, built in a VM
 make router-raw     # output/router.raw with the router blueprint
 make router-run     # Router QEMU VM, SSH port 2223
-make router-push    # Publish router image with Skopeo
-make router-latest  # Tag ROUTER_TAG as latest; remove other local router tags
+make router-push    # Publish router semver and latest with Skopeo
 
 make worker-image   # Build the unified k3s agent container
 make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
 make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw
-make worker-push    # Publish worker image with Skopeo
-make worker-latest  # Tag WORKER_TAG as latest; remove other local worker tags
+make worker-push    # Publish worker semver and latest with Skopeo
 make prune-dangling # List and confirm removal of unused <none>:<none> images
 ```
 
-Default image references are `fedora-bootc:45`, `router:3.0.0`, and `worker:2.0.0`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable.
+Local build references are `localhost/fedora-bootc:45`, `localhost/router:3.0.0`, and `localhost/worker:2.0.0`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable or local `latest` tag.
 
-`make router-latest` and `make worker-latest` affect only local rootless Podman storage. They preserve the selected release tag and `latest`, remove other tags for that role's repository, and remove named `<none>` entries by image ID to avoid ambiguity. Unrelated images are left alone. They do not publish `latest`; push it separately if needed, for example with `make router-push ROUTER_TAG=latest`.
+`make push`, `make router-push`, and `make worker-push` copy the local semver image to both the corresponding remote semver tag and remote `latest`. The k3s artifact is published only with its pinned version. Raw and QCOW2 builds use the local source but pass `--bootc-target-ref` so installed machines track the remote `latest` reference rather than an unusable `localhost` URL.
 
 `make prune-dangling` is a separate operation for `<none>:<none>` images left by rebuilds. It lists candidates and asks for confirmation before running `podman image prune` without `--all` or `--external`. This cleanup is not role-specific, but it removes only dangling/unused images; tagged images, images used by containers, and layers shared with retained images remain protected. It can discard useful intermediate build images, so review the list before confirming.
 
@@ -113,10 +111,10 @@ FROM quay.io/fedora/fedora-bootc:45
 
 Future package and service changes belong here, not in manual `dnf install` commands on individual bootc servers.
 
-Choose a registry name you control. It will also be the server's later update reference:
+Use a local reference for the build. Publication maps it to the LAN registry, and disk builds separately record the remote update reference:
 
 ```bash
-export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
+export PAYLOAD_REF=localhost/fedora-lab:45
 ```
 
 Build locally with Podman:
@@ -159,6 +157,7 @@ mkdir -p output
 image-builder build \
   --in-vm \
   --bootc-ref "$PAYLOAD_REF" \
+  --bootc-target-ref templocal.lan:5000/fedora-bootc:latest \
   --bootc-default-fs ext4 \
   --blueprint "$PWD/blueprint.toml" \
   --output-dir "$PWD/output" \
@@ -212,7 +211,7 @@ make login
 make push
 ```
 
-Publication uses rootless Skopeo to copy from `containers-storage` to the registry. For the router, use `make router-image` followed by `make router-push`.
+Publication uses rootless Skopeo to copy from `containers-storage` to the registry. For the router, use `make router-image` followed by `make router-push`. Router and worker publication writes both the selected semver tag and remote `latest`; local storage retains only the semver reference.
 
 For CI, these become build and publish job steps. Keep registry credentials in the CI secret store, test before pushing, and consider publishing commit-SHA tags alongside the mutable update-channel tag.
 
@@ -382,7 +381,7 @@ Raw installation retains the blueprint's login customizations, static hostname/k
 Set the desired payload and run it with access to the host's devices and rootful container storage:
 
 ```bash
-export PAYLOAD_REF=templocal.lan:5000/worker:2.0.0
+export PAYLOAD_REF=templocal.lan:5000/worker:latest
 
 sudo podman run --rm \
   --privileged \
