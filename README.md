@@ -197,7 +197,7 @@ Publication uses rootless Skopeo to copy from `containers-storage` to the regist
 
 For CI, these become build and publish job steps. Keep registry credentials in the CI secret store, test before pushing, and consider publishing commit-SHA tags alongside the mutable update-channel tag.
 
-### 2.2 Update the VM
+### 2.2 Standard update flow where reliable
 
 As root inside the VM:
 
@@ -213,7 +213,7 @@ After the VM boots, reconnect with SSH and check that the new deployment is acti
 bootc status
 ```
 
-The update is staged separately from the running deployment. The previous deployment remains available.
+The update is staged separately from the running deployment. The previous deployment remains available. This is the normal upstream flow, but repeated tests on the current physical devices did not activate updates reliably; use **Manual upgrade** below for those machines.
 
 ### 2.3 Roll back
 
@@ -232,6 +232,39 @@ Edit Containerfile -> build -> test -> push -> update one test system
 ```
 
 Reboot production machines in controlled groups. A bootc rollback is not a substitute for backing up `/var`, `/home`, databases, or other persistent data.
+
+## Manual upgrade
+
+Repeated testing on the current router and worker devices found that neither `bootc upgrade --apply` nor `bootc-fetch-apply-updates.timer` reliably activates a staged deployment. An update can report `Queued for next boot` while rebooting retains the old image digest. In the observed failure, `ostree admin status` showed only the existing deployment and the previous boot had no `ostree-finalize-staged.service` log entries. This is the observed behavior on these devices, not a claim that every bootc installation has the same problem.
+
+Use explicit staging and finalization for the current homelab workflow. Stage **without** `--apply`, finalize the staged deployment, verify it exists, and only then reboot:
+
+```bash
+# Replace latest with the intended published tag for this machine.
+sudo bootc upgrade --tag latest
+sudo ostree admin finalize-staged
+sudo ostree admin status
+sudo systemctl reboot
+```
+
+Run `ostree admin finalize-staged` only after `bootc upgrade` has actually staged an update. Do not run it merely to retry an earlier reboot or when no staged deployment exists.
+
+After reboot, verify the active image and retained rollback deployment:
+
+```bash
+bootc status
+sudo ostree admin status
+```
+
+Also check role-specific health: router networking and k3s on the control plane, or DHCP, generated hostname, and `k3s-agent` on a worker. Keep the previous deployment until those checks pass. Use the rollback procedure above if necessary.
+
+The images may enable `bootc-fetch-apply-updates.timer`, but unattended activation is not dependable on the tested devices. Pause it on affected machines rather than allowing an unexpected apply attempt:
+
+```bash
+sudo systemctl disable --now bootc-fetch-apply-updates.timer
+```
+
+**The awkward compromise:** bootc and `image-builder` are a pragmatic compromise for this air-gapped homelab, not a perfect unattended lifecycle. They still provide declarative OCI images, local registry distribution, reproducible QCOW2/raw installation media, and deployment rollback without introducing a larger provisioning platform. In exchange, this environment currently requires manual finalization and staged operator verification. Treat that as the normal repository procedure until repeated device testing proves a simpler bootc update path reliable.
 
 ## Stage 3: Install physical machines without Anaconda
 

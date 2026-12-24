@@ -93,15 +93,12 @@ The worker does not receive the cluster-admin kubeconfig. Run cluster checks on 
 
 ## Updates and rollback
 
-The worker enables `bootc-fetch-apply-updates.timer` and uses the same LAN registry trust as the router. Publish updates to the same worker tag and let each machine update without any per-worker rebuild or identity change.
+Publish updates to the same worker tag; every worker can consume that unified image without a per-worker rebuild or identity change. Use **Manual upgrade** in the root README on each machine rather than relying on `bootc upgrade --apply` or `bootc-fetch-apply-updates.timer`, which have not activated updates reliably on the tested devices.
 
-To test a newly published image with the current finalization workaround:
+The worker image enables the timer, but unattended activation is not dependable in this environment. Pause it on affected machines:
 
 ```bash
-sudo bootc upgrade --tag latest
-sudo ostree admin finalize-staged
-sudo ostree admin status
-sudo systemctl reboot
+sudo systemctl disable --now bootc-fetch-apply-updates.timer
 ```
 
-After reboot, verify the OS deployment, DHCP lease, generated hostname, agent service, and node status. Keep the previous deployment available until networking and the k3s agent are confirmed healthy.
+After the manual upgrade and reboot, verify the OS deployment, DHCP lease, generated hostname, agent service, and node status. Keep the previous deployment available until networking and the k3s agent are confirmed healthy.
