@@ -1,104 +1,145 @@
 # Fedora k3s worker
 
-This is one unified Fedora 45 bootc image for all k3s workers. It joins `https://192.168.249.1:6443` and deliberately contains no PPPoE, NAT, router NetworkManager profiles, control-plane services, per-worker build configuration, or static IP-forwarding sysctl. Current k3s enables the forwarding sysctls required by its agent networking itself.
+The worker uses **one unified Fedora 45 bootc container image** and **one small blueprint per physical node**. The container supplies the OS, DHCP, k3s agent, and registry configuration. The blueprint supplies login credentials and a stable hostname/Kubernetes node identity for the resulting QCOW2 or raw disk.
 
-## Image contents
+There are deliberately no admin-user, hostname-generation, first-boot, or automatic OS-update services in the worker container.
 
-- The same versioned k3s binary and air-gap archive as the router, copied from `templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1`.
-- Shared `admin` account and LAN registry trust from `common/files/`.
-- One generic NetworkManager profile that requests IPv4 through DHCP and disables IPv6.
-- The shared static agent token `homelab-k3s-abcdef`.
-- A first-boot service that assigns a persistent `worker-<random-id>` hostname.
-- `k3s-agent.service`, enabled through an image-managed link under `/usr/lib/systemd/system`.
-- The same symlink-based air-gap import path under `/var/lib/rancher/k3s/agent/images/`.
+## Container and blueprint boundary
 
-Use OpenWrt DHCP reservations and leases to assign stable addresses. No address, interface, hostname, or token needs to be edited when building the worker image.
+The current image-builder/Fedora bootc path does not provide one easy, consistent solution for users, timezone, hostname, and first-boot configuration across raw images and direct `bootc install`. In particular, this bootc disk path does not support `customizations.hostname` or `customizations.timezone`, but it does support users, files, and directories.
 
-## Generated hostnames
+This repository therefore uses:
 
-`/usr/libexec/worker-hostname` runs through `worker-hostname.service` before NetworkManager and k3s-agent. On a fresh installation it takes the first 12 characters of `/etc/machine-id`, producing a name such as:
+- **Containerfile** for shared packages, files, DHCP, and k3s.
+- **Blueprint** for disk-specific users, `/etc/hostname`, and k3s `node-name`.
+- **Manual SSH administration** for occasional settings such as timezone and for OS upgrades.
+
+Direct containerized installation does not inherit blueprint users or files. Supply login credentials and node identity separately when using that alternative.
+
+## Per-node blueprints
+
+`worker/blueprints/worker-1.toml` and `worker-2.toml` each create the disposable `admin` account plus:
 
 ```text
-worker-1a2b3c4d5e6f
+/etc/hostname
+/etc/rancher/k3s/config.yaml.d/10-node-name.yaml
 ```
 
-K3s uses that OS hostname as its node name by default. The service creates `/var/lib/k3s-worker/hostname-generated` after success, so later boots and image updates retain the same name. Existing hostnames beginning with `worker-` are preserved when migrating an earlier worker-specific installation.
+For example, worker 1 receives:
 
-K3s-agent requires this oneshot service and starts only after it completes. A hostname-generation failure therefore prevents joining with an unintended duplicate default name. The service runs before NetworkManager so DHCP can receive the generated hostname.
+```yaml
+node-name: worker-1
+```
 
-Use a fresh installation or fresh, unbooted QCOW2 disk for each worker. Cloning an already booted disk also clones its machine ID, hostname, and k3s node identity.
+The k3s node name is explicit and independent of DHCP or hostname discovery. `k3s-agent.service` has:
 
-## Static join token
+```ini
+ConditionPathExists=/etc/rancher/k3s/config.yaml.d/10-node-name.yaml
+```
 
-The router's `agent-token` and the worker's `token` are both `homelab-k3s-abcdef`. This is intentionally reproducible, non-secret home-lab configuration. It is an agent-only credential and does not replace the server's existing token or change its bootstrap-data encryption. The short token form deliberately omits the CA verification provided by a full `K10...` token.
-
-Changing this value requires updating the router and every worker together.
+Consequently, a per-node raw/QCOW2 installation starts its agent automatically with the correct static identity. An uncustomized direct installation remains unjoined instead of registering an accidental default hostname.
 
 ## Build and publish
 
-Build and publish the shared artifact first if it is not already available:
+Build and publish the shared artifact if needed, then build the unified worker container once:
 
 ```bash
 make k3s-artifacts-image k3s-artifacts-push
-```
-
-Build and publish the unified worker image once:
-
-```bash
 make worker-image worker-push TAG=latest
 ```
 
-All workers can track this same image and update channel. There is no worker generator or machine-specific tag to maintain.
-
-To generate a disk for GNOME Boxes:
+Build a disk for a specific node by setting `NODE`:
 
 ```bash
-make worker-qcow2 TAG=latest
+# output/worker-1.qcow2, using worker/blueprints/worker-1.toml
+make worker-qcow2 NODE=worker-1 TAG=latest
+
+# output/worker-2.raw, using worker/blueprints/worker-2.toml
+make worker-raw NODE=worker-2 TAG=latest
 ```
 
-The output is `output/worker.qcow2`. It uses the generic `blueprint.toml` for disposable lab login access. Attach the VM NIC to the development LAN; isolated or user-mode NAT networking is not a substitute for connectivity to `192.168.249.1`.
+Use the QCOW2 file in GNOME Boxes. For physical installation, use root README **Stage 3, Method 1: HTTP raw streaming** with the corresponding `NODE.raw` file. Install each raw disk only on its intended node.
 
-To generate the corresponding raw worker disk:
+To add another worker, copy a blueprint, replace the hostname and `node-name`, and build with the new `NODE` name. The container image does not need to change.
+
+## First boot and manual settings
+
+Log in using the blueprint-provided `admin` account. DHCP, hostname, and k3s node identity are already configured by the per-node disk. Check the agent:
 
 ```bash
-make worker-raw TAG=latest
+hostnamectl hostname
+ip -br address
+systemctl status k3s-agent --no-pager
 ```
 
-The output is `output/worker.raw`, also using the generic blueprint. For physical installation or recovery, use root README **Stage 3, Method 1: HTTP raw streaming**. It serves `worker.raw.zst` from `templocal.lan:5001` and streams it directly to the internal target, avoiding a large Podman pull into recovery USB storage. Root Stage 3, Method 2 briefly covers the containerized `bootc install` alternative using `templocal.lan:5000/worker:latest`.
+Set optional local preferences such as timezone manually over SSH rather than adding another image-managed service:
 
-No interactive worker provisioning is required after either installation method.
+```bash
+sudo timedatectl set-timezone Region/City
+```
+
+For an uncustomized direct installation, create the same node-name drop-in manually, set `/etc/hostname` if desired, and then run `sudo systemctl start k3s-agent`. The image-managed enablement link starts it on later boots once the identity file exists.
+
+## Pin storage workloads to a static node
+
+Use the explicit k3s node name for `hostPath`, local persistent volumes, or other node-local filesystem storage:
+
+```yaml
+nodeSelector:
+  kubernetes.io/hostname: worker-1
+```
+
+This avoids depending on the worker's DHCP address. Use persistent-volume claims and appropriate node affinity where the storage driver supports them; `hostPath` still requires careful backup and placement because its data does not follow a pod to another node.
+
+Do not change `node-name` casually after applications depend on it. A rename creates a different Kubernetes node identity.
+
+## Migrating an existing worker
+
+Before upgrading a worker from an older image that generated its hostname, create the identity drop-in using its **current Kubernetes node name** so the new agent condition preserves that identity. For a node currently named `worker-1`:
+
+```bash
+sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+printf 'node-name: worker-1\n' | sudo tee /etc/rancher/k3s/config.yaml.d/10-node-name.yaml
+sudo chmod 0600 /etc/rancher/k3s/config.yaml.d/10-node-name.yaml
+```
+
+Replace `worker-1` with the actual name shown by `k3s kubectl get nodes` or `hostnamectl hostname`. If deliberately changing to a new static name, expect a new Kubernetes node identity and remove the old node only after the replacement is `Ready`.
 
 ## Verify
 
-After each fresh worker boots, check from the router:
+After each worker boots, check from the router:
 
 ```bash
 k3s kubectl get nodes -o wide
 k3s kubectl get pods -A -o wide
 ```
 
-The new `worker-<random-id>` node should become `Ready` and advertise its DHCP address. Optional local diagnostics on the worker are:
+`router`, `worker-1`, and any other configured workers should become `Ready`. The workers can advertise different DHCP addresses over time without changing their node names. Optional local diagnostics are:
 
 ```bash
 hostnamectl hostname
 ip -br address
 ip route
 resolvectl dns
-systemctl status worker-hostname k3s-agent --no-pager
+systemctl status k3s-agent --no-pager
 readlink -f /var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
 sudo k3s ctr -n k8s.io images list
 ```
 
 The worker does not receive the cluster-admin kubeconfig. Run cluster checks on the router.
 
-## Updates and rollback
+## Reinstalling a node with the same name
 
-Publish updates to the same worker tag; every worker can consume that unified image without a per-worker rebuild or identity change. Use **Manual upgrade** in the root README on each machine rather than relying on `bootc upgrade --apply` or `bootc-fetch-apply-updates.timer`, which have not activated updates reliably on the tested devices.
-
-The worker image enables the timer, but unattended activation is not dependable in this environment. Pause it on affected machines:
+A reinstall removes the machine-local k3s node password while the cluster retains the old node-password secret. Before reinstalling a worker with the same `node-name`, back up its local data and delete its old Kubernetes node so the secret is removed:
 
 ```bash
-sudo systemctl disable --now bootc-fetch-apply-updates.timer
+k3s kubectl delete node worker-1
 ```
 
-After the manual upgrade and reboot, verify the OS deployment, DHCP lease, generated hostname, agent service, and node status. Keep the previous deployment available until networking and the k3s agent are confirmed healthy.
+This is different from an in-place bootc upgrade, which preserves `/etc` and `/var` and normally retains node identity.
+
+## Updates and rollback
+
+The worker container does not enable `bootc-fetch-apply-updates.timer`. Publish updates to the same unified worker tag and use **Manual upgrade** in the root README on each machine. The per-node blueprint files persist under `/etc`, so OS updates do not require rebuilding node-specific container images.
+
+After upgrading and rebooting, verify the OS deployment, DHCP lease, static hostname, agent service, and node status. Keep the previous deployment available until networking and the k3s agent are confirmed healthy.

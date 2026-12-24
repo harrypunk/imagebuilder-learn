@@ -4,10 +4,12 @@ PAYLOAD_REF ?= $(REGISTRY)/fedora-bootc:$(TAG)
 ROUTER_REF ?= $(REGISTRY)/router:$(TAG)
 WORKER_REF ?= $(REGISTRY)/worker:$(TAG)
 K3S_ARTIFACT_REF ?= $(REGISTRY)/k3s-artifacts:v1.37.4-k3s1
+NODE ?= worker-1
+WORKER_BLUEPRINT ?= $(CURDIR)/worker/blueprints/$(NODE).toml
 OUTPUT_DIR := output
 QCOW2 := $(OUTPUT_DIR)/disk.qcow2
 ROUTER_QCOW2 := $(OUTPUT_DIR)/router.qcow2
-WORKER_QCOW2 := $(OUTPUT_DIR)/worker.qcow2
+WORKER_QCOW2 := $(OUTPUT_DIR)/$(NODE).qcow2
 
 # $(1): container reference, $(2): blueprint, $(3): output name, $(4): image type
 define build_image
@@ -46,7 +48,7 @@ endef
 	worker-image worker-qcow2 worker-raw worker-push clean
 
 image:
-	podman build -t "$(PAYLOAD_REF)" -f Containerfile .
+	podman build --pull=never -t "$(PAYLOAD_REF)" -f Containerfile .
 
 qcow2:
 	$(call build_image,$(PAYLOAD_REF),$(CURDIR)/blueprint.toml,disk,qcow2)
@@ -64,7 +66,7 @@ push:
 	$(call push_image,$(PAYLOAD_REF))
 
 k3s-artifacts-image:
-	podman build --network=host -t "$(K3S_ARTIFACT_REF)" -f k3s/Containerfile .
+	podman build --pull=never --network=host -t "$(K3S_ARTIFACT_REF)" -f k3s/Containerfile .
 
 k3s-artifacts-push:
 	$(call push_image,$(K3S_ARTIFACT_REF))
@@ -73,7 +75,7 @@ router-config:
 	bun run router/generate.ts
 
 router-image:
-	podman build --network=host \
+	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
 		-t "$(ROUTER_REF)" -f router/Containerfile .
 
@@ -90,15 +92,15 @@ router-push:
 	$(call push_image,$(ROUTER_REF))
 
 worker-image:
-	podman build --network=host \
+	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
 		-t "$(WORKER_REF)" -f worker/Containerfile .
 
 worker-qcow2:
-	$(call build_image,$(WORKER_REF),$(CURDIR)/blueprint.toml,worker,qcow2)
+	$(call build_image,$(WORKER_REF),$(WORKER_BLUEPRINT),$(NODE),qcow2)
 
 worker-raw:
-	$(call build_image,$(WORKER_REF),$(CURDIR)/blueprint.toml,worker,raw)
+	$(call build_image,$(WORKER_REF),$(WORKER_BLUEPRINT),$(NODE),raw)
 
 worker-push:
 	$(call push_image,$(WORKER_REF))

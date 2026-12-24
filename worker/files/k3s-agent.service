@@ -2,8 +2,10 @@
 Description=Lightweight Kubernetes Agent
 Documentation=https://k3s.io
 Wants=network-online.target
-Requires=worker-hostname.service
-After=network-online.target worker-hostname.service
+After=network-online.target
+
+# Require a per-node identity instead of joining with a default hostname.
+ConditionPathExists=/etc/rancher/k3s/config.yaml.d/10-node-name.yaml
 
 [Service]
 Type=notify

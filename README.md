@@ -20,6 +20,12 @@ Do not start with a custom installer ISO. A VM separates bootc concepts from dis
 
 Container builds, registry publication, and VM/raw generation run rootless. `image-builder` uses `--in-vm` so disk construction happens inside QEMU, and output belongs to the current user without `chown`. Rootless and rootful Podman have separate image stores; rebuild images with these targets before publishing them. Only physical `bootc install to-disk` operations below require elevated privileges.
 
+## Configuration boundary: container, blueprint, and SSH
+
+The current `image-builder` and Fedora bootc combination does not provide one easy, consistent solution for users, timezone, hostname, and first-boot configuration across direct installation and raw/QCOW2 media. This bootc disk path supports blueprint users, files, and directories, but not the `customizations.hostname` or `customizations.timezone` shortcuts. Direct `bootc install` does not inherit blueprint customizations at all.
+
+This repository therefore keeps shared OS configuration in Containerfiles, uses blueprints for disk-specific users and static files, and accepts manual SSH administration for occasional settings such as timezone and OS upgrades. In particular, one worker container serves every worker, while a small per-node blueprint supplies its static hostname and k3s `node-name`. There are no custom admin-user, hostname-generation, first-boot, or automatic OS-update services to maintain.
+
 ## Run everything from the repository root
 
 The repository root is the Podman build context for all images. This lets them share `config/dnf/`, `.containerignore`, and the ignored `output/` directory without copying files from parent directories.
@@ -30,24 +36,26 @@ Before building the router, create its values file and edit the interface names 
 cp router/env.example.json router/env.json
 ```
 
-`make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. The router values file and generated output are ignored by Git. Workers need no per-machine build configuration: one image uses DHCP and generates a stable unique hostname on first boot.
+`make router-config` uses Bun and Eta templates in `router/templates/` to generate static NetworkManager profiles in `output/router/network/`. The router values file and generated output are ignored by Git. The worker container is unified, but `NODE`-specific blueprints under `worker/blueprints/` produce disks with static hostnames and k3s node identities.
+
+All Makefile and documented Podman builds use `--pull=never` to enforce the air-gap boundary. Seed `quay.io/fedora/fedora-bootc:45` once on a connected build host, and build or explicitly pull the LAN k3s artifact before its consumers. A missing base or artifact then produces an error instead of silently downloading from a public registry. The `--pull=never` rule applies to LAN images as well.
 
 Raw Podman commands (run `make router-config` before the router command):
 
 ```bash
 # Generic lab image
-podman build -t localhost/fedora-lab:45 -f Containerfile .
+podman build --pull=never -t localhost/fedora-lab:45 -f Containerfile .
 
 # Shared k3s artifact image; build and publish it before its first consumer
-podman build --network=host \
+podman build --pull=never --network=host \
   -t templocal.lan:5000/k3s-artifacts:v1.37.4-k3s1 \
   -f k3s/Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-podman build --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
+podman build --pull=never --network=host -t templocal.lan:5000/router:45 -f router/Containerfile .
 
 # Unified k3s worker image
-podman build --network=host -t templocal.lan:5000/worker:latest -f worker/Containerfile .
+podman build --pull=never --network=host -t templocal.lan:5000/worker:latest -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2/raw builds:
@@ -71,8 +79,8 @@ make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router image with Skopeo
 
 make worker-image   # Build the unified k3s agent container
-make worker-qcow2   # output/worker.qcow2 for GNOME Boxes
-make worker-raw     # output/worker.raw with the generic blueprint
+make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
+make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw
 make worker-push    # Publish worker image with Skopeo
 ```
 
@@ -105,7 +113,7 @@ export PAYLOAD_REF=quay.io/YOUR_QUAY_USERNAME/fedora-bootc-server:latest
 Build locally with Podman:
 
 ```bash
-podman build \
+podman build --pull=never \
   -t "$PAYLOAD_REF" \
   -f Containerfile .
 ```
@@ -120,17 +128,19 @@ Create a dedicated lab key if needed:
 ssh-keygen -t ed25519 -f ~/.ssh/bootc-lab
 ```
 
-Create `blueprint.toml`, replacing the example key with the complete contents of `~/.ssh/bootc-lab.pub`:
+The included `blueprint.toml` creates the disposable `admin` account with `wheel` membership, password `fedora`, and a lab SSH key. Replace its key with the complete contents of `~/.ssh/bootc-lab.pub` when customizing your installation:
 
 ```toml
 [[customizations.user]]
-name = "root"
+name = "admin"
+password = "fedora"
+groups = ["wheel"]
 key = "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY"
 ```
 
-This disposable lab uses root SSH keys to avoid embedding passwords. Production systems should use your normal non-root administration and hardening policy.
+Do not use the disposable password outside this home lab. Production systems should use your normal administration and hardening policy.
 
-The blueprint customizes the generated VM disk; it does not modify the payload container.
+The blueprint customizes the generated VM/raw disk; it does not modify the payload container and is not inherited by direct containerized `bootc install`.
 
 ### 1.3 Generate a QCOW2 disk
 
@@ -170,13 +180,13 @@ qemu-system-x86_64 \
 From another terminal on the build machine:
 
 ```bash
-ssh -i ~/.ssh/bootc-lab -p 2222 root@127.0.0.1
+ssh -i ~/.ssh/bootc-lab -p 2222 admin@127.0.0.1
 ```
 
 Inspect the deployment:
 
 ```bash
-bootc status
+sudo bootc status
 ```
 
 You can also import `disk.qcow2` into another VM tool instead of using the QEMU command.
@@ -199,18 +209,18 @@ For CI, these become build and publish job steps. Keep registry credentials in t
 
 ### 2.2 Standard update flow where reliable
 
-As root inside the VM:
+Using `admin` with `sudo` inside the VM:
 
 ```bash
-bootc update
-bootc status
-systemctl reboot
+sudo bootc update
+sudo bootc status
+sudo systemctl reboot
 ```
 
 After the VM boots, reconnect with SSH and check that the new deployment is active:
 
 ```bash
-bootc status
+sudo bootc status
 ```
 
 The update is staged separately from the running deployment. The previous deployment remains available. This is the normal upstream flow, but repeated tests on the current physical devices did not activate updates reliably; use **Manual upgrade** below for those machines.
@@ -220,8 +230,8 @@ The update is staged separately from the running deployment. The previous deploy
 If the new image has a problem:
 
 ```bash
-bootc rollback
-systemctl reboot
+sudo bootc rollback
+sudo systemctl reboot
 ```
 
 A good deployment workflow is:
@@ -252,13 +262,13 @@ Run `ostree admin finalize-staged` only after `bootc upgrade` has actually stage
 After reboot, verify the active image and retained rollback deployment:
 
 ```bash
-bootc status
+sudo bootc status
 sudo ostree admin status
 ```
 
-Also check role-specific health: router networking and k3s on the control plane, or DHCP, generated hostname, and `k3s-agent` on a worker. Keep the previous deployment until those checks pass. Use the rollback procedure above if necessary.
+Also check role-specific health: router networking and k3s on the control plane, or DHCP, static hostname, and `k3s-agent` on a worker. Keep the previous deployment until those checks pass. Use the rollback procedure above if necessary.
 
-The images may enable `bootc-fetch-apply-updates.timer`, but unattended activation is not dependable on the tested devices. Pause it on affected machines rather than allowing an unexpected apply attempt:
+The router and worker containers deliberately do not enable `bootc-fetch-apply-updates.timer`. Upgrades are manual SSH operations so each deployment can be finalized and verified deliberately rather than relying on an unattended apply attempt. On a machine installed from an older image, `/etc` merging may retain the old enablement link; disable it once manually:
 
 ```bash
 sudo systemctl disable --now bootc-fetch-apply-updates.timer
@@ -275,7 +285,7 @@ Use this stage after the VM workflow is comfortable. Two installation methods ar
 | **1: HTTP raw streaming (recommended)** | A few physical machines, slow recovery USBs, and low-RAM installer environments; streams directly to the target with little local file I/O |
 | **2: Containerized `bootc install`** | Fast installer storage or an already-available payload image; retains the native OCI-image installation workflow |
 
-Both methods erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image: the router contains machine-specific NetworkManager and PPPoE configuration and must only be installed on the router. The unified worker image can be installed on any fresh worker; each generates its own persistent hostname on first boot.
+Both methods erase the selected target disk. Use compatible machine architecture and test the media in a VM first. Select the correct role image and disk blueprint: the router contains machine-specific NetworkManager and PPPoE configuration and must only be installed on the router. The worker container is shared, but each `NODE`-specific raw/QCOW2 blueprint assigns a static hostname and k3s identity and must only be installed on its intended worker.
 
 ### Method 1: Stream a compressed raw image over HTTP (recommended)
 
@@ -286,15 +296,15 @@ This method avoids a Podman pull entirely. The build machine creates and compres
    For the unified worker:
 
    ```bash
-   make worker-raw TAG=latest
+   make worker-raw NODE=worker-1 TAG=latest
    ```
 
-   The output is `output/worker.raw` with the generic `blueprint.toml`. Use `make router-raw` for `output/router.raw` and `router/blueprint.toml`, or `make raw` for the generic `output/disk.raw`.
+   The output is `output/worker-1.raw` with `worker/blueprints/worker-1.toml`. Set `NODE=worker-2` to produce `output/worker-2.raw` with its own static identity. Use `make router-raw` for `output/router.raw` and `router/blueprint.toml`, or `make raw` for the generic `output/disk.raw`.
 
    Raw images are sparse on the build host: their apparent size may be 10 GiB while allocated host storage is smaller. Compression reduces storage and transfer size, but installation still writes the full virtual size to the target. Check that the target is large enough:
 
    ```bash
-   qemu-img info output/worker.raw | grep 'virtual size'
+   qemu-img info output/worker-1.raw | grep 'virtual size'
    ```
 
 2. **Prepare a recovery USB if needed.**
@@ -308,7 +318,7 @@ This method avoids a Podman pull entirely. The build machine creates and compres
    Then write it, replacing `/dev/sdX` with the verified **whole USB device**:
 
    ```bash
-   sudo dd if=output/worker.raw of=/dev/sdX bs=4M status=progress conv=fsync
+   sudo dd if=output/worker-1.raw of=/dev/sdX bs=4M status=progress conv=fsync
    sync
    ```
 
@@ -319,10 +329,10 @@ This method avoids a Podman pull entirely. The build machine creates and compres
    Use the original, unbooted raw file on the build machine, not a copy of a USB or disk after it has booted and generated machine-local identity:
 
    ```bash
-   zstd -f output/worker.raw -o output/worker.raw.zst
+   zstd -f output/worker-1.raw -o output/worker-1.raw.zst
    ```
 
-   Copy `output/worker.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
+   Copy `output/worker-1.raw.zst` into the directory published by the existing HTTP file server at `templocal.lan:5001`.
 
 4. **Boot the recovery environment on the destination machine.**
 
@@ -344,7 +354,7 @@ This method avoids a Podman pull entirely. The build machine creates and compres
 
    ```bash
    set -o pipefail
-   curl -f http://templocal.lan:5001/worker.raw.zst \
+   curl -f http://templocal.lan:5001/worker-1.raw.zst \
      | zstd -dc \
      | sudo dd of=/dev/nvme0n1 bs=16M status=progress conv=fsync
    sync
@@ -354,7 +364,7 @@ This method avoids a Podman pull entirely. The build machine creates and compres
 
 6. **Shut down, remove the recovery USB, and boot the internal disk.**
 
-Raw installation retains the blueprint's login customizations and the image's bootc update reference. The same unbooted worker raw file can install any number of fresh workers without interactive provisioning. Do not clone an already booted disk because that also clones its machine ID, generated hostname, and k3s identity.
+Raw installation retains the blueprint's login customizations, static hostname/k3s identity, and the image's bootc update reference. Use each `NODE` raw file only for its intended worker; use another blueprint and `NODE` for another machine. Do not clone an already booted disk because that also clones its machine ID, hostname, k3s credentials, and other machine-local state.
 
 ### Method 2: Containerized bootc install (alternative)
 
@@ -375,7 +385,7 @@ sudo podman run --rm \
   bootc install to-disk --filesystem ext4 /dev/sdX
 ```
 
-Replace `/dev/sdX` with the verified whole target disk; it will be erased. The installed system tracks `PAYLOAD_REF` for later bootc updates. This direct installation does not inherit a raw recovery image's blueprint users, so provide login credentials separately when needed, such as with `--root-ssh-authorized-keys`.
+Replace `/dev/sdX` with the verified whole target disk; it will be erased. The installed system tracks `PAYLOAD_REF` for later bootc updates. This direct installation does not inherit a raw recovery image's blueprint users, so provide login credentials separately when needed, such as with `--root-ssh-authorized-keys`. A direct worker installation also needs its static k3s `node-name` drop-in before the agent can start; see `worker/README.md`.
 
 This method is less suitable for a USB installer because Podman must pull and unpack the full OCI payload into `/var/lib/containers` on the recovery device unless it is already present. That creates substantial reads, writes, temporary storage use, and page-cache pressure on slow flash media; the raw USB does not automatically contain a reusable Podman copy of its own OS image. Prefer it when the installer has fast storage, adequate space and RAM, or the payload is already available locally.
 

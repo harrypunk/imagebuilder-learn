@@ -129,13 +129,9 @@ make router-qcow2
 
 The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`. For a physical installation or recovery disk, run `make router-raw`; the output is `output/router.raw` and uses `router/blueprint.toml`.
 
-The image declares an `admin` user with password `fedora`, membership in `wheel` for `sudo`, and a persistent home directory under `/var/home/admin`.
+QCOW2 and raw builds declare an `admin` user through `router/blueprint.toml`, with password `fedora`, membership in `wheel` for `sudo`, and the configured SSH key. The container no longer creates users or resets passwords through a boot-time service. Do not use `fedora` outside this home lab.
 
-Account creation uses `systemd-sysusers`, with a self-contained oneshot unit under `/usr/lib/systemd/system` that explicitly runs sysusers, creates the home directory through tmpfiles, and sets the password. Its enablement symlink is also stored under `/usr`, so existing machines cannot lose the setup through `/etc` merging.
-
-This avoids build-time `/etc/passwd` drift: bootc documents that locally modified `/etc/passwd` files do not receive later image additions during updates. The account therefore works for QCOW2/raw images, direct installs, and existing systems receiving an update.
-
-The password unit resets the disposable password at boot, matching the declarative image. Do not use `fedora` outside this home lab. The blueprint additionally adds its configured SSH key.
+Blueprint customizations apply to the generated disk, not the container payload. A direct containerized `bootc install` does not inherit this account; supply login credentials separately, such as a root SSH key. Occasional machine settings such as timezone are managed manually over SSH rather than through a custom first-boot service.
 
 ## Hostname and k3s node name
 
@@ -204,16 +200,12 @@ make router-image router-push TAG=fix-admin
 
 Replace `fix-admin` with the intended published tag. The installed router tracks the image reference selected during installation, such as `templocal.lan:5000/router:latest`.
 
-Repeated testing on the current devices has shown that `bootc upgrade --apply` and `bootc-fetch-apply-updates.timer` do not reliably activate staged deployments. Use **Manual upgrade** in the root README for the current upgrade procedure. Do not rely on unattended activation even though the image enables that timer. Pause it on affected machines:
-
-```bash
-sudo systemctl disable --now bootc-fetch-apply-updates.timer
-```
+Repeated testing on the current devices has shown that `bootc upgrade --apply` and automatic timer activation do not reliably activate staged deployments. The router container no longer enables `bootc-fetch-apply-updates.timer`. Use **Manual upgrade** in the root README for every update instead of relying on unattended activation.
 
 After rebooting, verify the deployment:
 
 ```bash
-bootc status
+sudo bootc status
 ```
 
 If a new image breaks networking or another service, use the local console to roll back:
@@ -304,5 +296,5 @@ The node should become `Ready`, the kubeconfig mode should be `644`, and the con
 
 1. Verify the k3s control plane is `Ready` and all core images are preloaded.
 2. Configure `registry.lan:80` for application images.
-3. Build the unified worker image once, then boot fresh workers with DHCP and generated hostnames.
+3. Build the unified worker container once, then create per-node raw disks with static hostnames and k3s node identities.
 4. Rehearse a complete LAN-only OS and k3s update/rollback.

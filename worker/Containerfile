@@ -12,11 +12,8 @@ RUN mkdir -p /usr/lib/bootc/kargs.d \
 
 COPY config/dnf/*.repo /etc/dnf/repos.override.d/
 
-# Shared LAN, account, and registry configuration.
+# Shared LAN registry configuration. Users come from disk blueprints.
 COPY common/files/lan-registries.conf /etc/containers/registries.conf.d/50-lan.conf
-COPY common/files/admin.sysusers.conf /usr/lib/sysusers.d/admin.conf
-COPY common/files/admin.conf /usr/lib/tmpfiles.d/admin.conf
-COPY common/files/admin-password.service /usr/lib/systemd/system/admin-password.service
 
 # One generic IPv4 DHCP profile; OpenWrt manages reservations and leases.
 COPY worker/files/lan.nmconnection /etc/NetworkManager/system-connections/lan.nmconnection
@@ -31,19 +28,11 @@ COPY --from=k3s-artifacts \
 COPY worker/files/k3s-config.yaml /etc/rancher/k3s/config.yaml
 COPY common/files/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
 COPY worker/files/k3s-agent.service /usr/lib/systemd/system/k3s-agent.service
-COPY worker/files/worker-hostname.service /usr/lib/systemd/system/worker-hostname.service
-COPY worker/files/worker-hostname /usr/libexec/worker-hostname
-RUN chmod 0755 /usr/libexec/worker-hostname \
-    && chmod 0600 /etc/rancher/k3s/config.yaml \
-        /etc/NetworkManager/system-connections/lan.nmconnection
+RUN chmod 0600 /etc/rancher/k3s/config.yaml \
+    /etc/NetworkManager/system-connections/lan.nmconnection
 
-RUN systemctl enable bootc-fetch-apply-updates.timer
-
-# Keep custom-unit enablement in image-managed /usr so upgrades cannot lose it.
+# Enable the agent through /usr, but its unit waits for the per-node identity
+# supplied by the disk blueprint. OS upgrades are deliberately manual.
 RUN mkdir -p /usr/lib/systemd/system/multi-user.target.wants \
-    && ln -sf ../admin-password.service \
-        /usr/lib/systemd/system/multi-user.target.wants/admin-password.service \
-    && ln -sf ../worker-hostname.service \
-        /usr/lib/systemd/system/multi-user.target.wants/worker-hostname.service \
     && ln -sf ../k3s-agent.service \
         /usr/lib/systemd/system/multi-user.target.wants/k3s-agent.service

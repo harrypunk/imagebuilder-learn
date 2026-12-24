@@ -1,0 +1,20 @@
+# Disposable lab login only.
+[[customizations.user]]
+name = "admin"
+password = "fedora"
+groups = ["wheel"]
+key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHp7fZqw8Ucj5cXEppVtrOuUMkvG9va/MpU0VFO/LxJU test-bootc"
+
+# The current bootc image path supports files, not hostname/timezone shortcuts.
+[[customizations.directories]]
+path = "/etc/rancher/k3s/config.yaml.d"
+ensure_parents = true
+
+[[customizations.files]]
+path = "/etc/hostname"
+data = "worker-1\n"
+
+[[customizations.files]]
+path = "/etc/rancher/k3s/config.yaml.d/10-node-name.yaml"
+data = "node-name: worker-1\n"
+mode = "0600"
