@@ -5,8 +5,8 @@ K3S_TOKEN_URL ?= http://localdata.lan/k3sdata/node-token
 export LOCALDATA_AWS_ACCESS_KEY_ID
 export LOCALDATA_AWS_SECRET_ACCESS_KEY
 PAYLOAD_REF ?= localhost/fedora-bootc:45
-ROUTER_TAG ?= 3.0.2
-WORKER_TAG ?= 2.0.2
+ROUTER_TAG ?= 3.0.3
+WORKER_TAG ?= 2.0.3
 ROUTER_REF ?= localhost/router:$(ROUTER_TAG)
 WORKER_REF ?= localhost/worker:$(WORKER_TAG)
 K3S_ARTIFACT_REF ?= localhost/k3s-artifacts:v1.37.4-k3s1

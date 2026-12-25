@@ -52,10 +52,10 @@ podman build --pull=never --network=host \
   -f k3s/Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-podman build --pull=never --network=host -t localhost/router:3.0.2 -f router/Containerfile .
+podman build --pull=never --network=host -t localhost/router:3.0.3 -f router/Containerfile .
 
 # Unified k3s worker image
-podman build --pull=never --network=host -t localhost/worker:2.0.2 -f worker/Containerfile .
+podman build --pull=never --network=host -t localhost/worker:2.0.3 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2/raw builds:
@@ -87,7 +87,7 @@ make worker-push    # Publish worker semver and latest with Skopeo
 make prune-dangling # List and confirm removal of unused <none>:<none> images
 ```
 
-Local build references are `localhost/fedora-bootc:45`, `localhost/router:3.0.2`, and `localhost/worker:2.0.2`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable or local `latest` tag.
+Local build references are `localhost/fedora-bootc:45`, `localhost/router:3.0.3`, and `localhost/worker:2.0.3`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable or local `latest` tag.
 
 `make push`, `make router-push`, and `make worker-push` copy the local semver image to both the corresponding remote semver tag and remote `latest`. The k3s artifact is published only with its pinned version. Raw and QCOW2 builds use the local source but pass `--bootc-target-ref` so installed machines track the remote `latest` reference rather than an unusable `localhost` URL.
 
