@@ -14,12 +14,12 @@ RUN mkdir -p /usr/lib/bootc/kargs.d \
 # https://help.mirrors.cernet.edu.cn/fedora/?mirror=SJTUG-Siyuan
 COPY config/dnf/*.repo /etc/dnf/repos.override.d/
 
-# Install PPPoE support using only the configured mirrors.
+# Install PPPoE support and Fish using only the configured mirrors.
 RUN dnf install -y \
         --disablerepo='*' \
         --enablerepo=fedora \
         --enablerepo=updates \
-        ppp NetworkManager-ppp \
+        ppp NetworkManager-ppp fish \
     && dnf clean all
 
 # Static router configuration: IPv4 forwarding, NAT, MSS clamping, and safe reloads.

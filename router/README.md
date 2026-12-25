@@ -131,7 +131,7 @@ make router-qcow2
 
 The VM disk is `output/router.qcow2`. Import it into GNOME Boxes or use `make router-run`. For a physical installation or recovery disk, run `make router-raw`; the output is `output/router.raw` and uses `router/blueprint.toml`.
 
-QCOW2 and raw builds declare an `admin` user through `router/blueprint.toml`, with password `fedora`, membership in `wheel` for `sudo`, and the configured SSH key. The container no longer creates users or resets passwords through a boot-time service. Do not use `fedora` outside this home lab.
+QCOW2 and raw builds declare an `admin` user through `router/blueprint.toml`, with password `fedora`, membership in `wheel` for `sudo`, Fish as the login shell, and the configured SSH key. The container installs Fish but no longer creates users or resets passwords through a boot-time service. Do not use `fedora` outside this home lab. On an existing installation, blueprint changes do not rewrite the account; after upgrading to an image containing Fish, run `sudo usermod --shell /usr/bin/fish admin` once and start a new login session.
 
 Blueprint customizations apply to the generated disk, not the container payload. A direct containerized `bootc install` does not inherit this account; supply login credentials separately, such as a root SSH key. Occasional machine settings such as timezone are managed manually over SSH rather than through a custom first-boot service.
 

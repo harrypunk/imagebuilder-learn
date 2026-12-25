@@ -3,4 +3,5 @@
 name = "admin"
 password = "fedora"
 groups = ["wheel"]
+shell = "/usr/bin/fish"
 key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHp7fZqw8Ucj5cXEppVtrOuUMkvG9va/MpU0VFO/LxJU test-bootc"
