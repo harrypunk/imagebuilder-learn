@@ -221,16 +221,20 @@ Live USB installation is now only for initial provisioning or recovery, not ordi
 
 ## Registry configuration
 
-`common/files/lan-registries.conf` permits plain HTTP for Podman/bootc access to the LAN registries. k3s/containerd needs its own `/etc/rancher/k3s/registries.yaml` on every node; Podman configuration does not configure k3s.
+`common/files/lan-registries.conf` permits plain HTTP for Podman/bootc access to both LAN registries. `common/files/k3s-registries.yaml` independently configures both HTTP endpoints for k3s/containerd on every node; Podman configuration does not configure k3s.
+
+Intended registry roles:
+
+- `http://templocal.lan:5000`: low-level infrastructure images such as gateway, TLS, and database components.
+- `http://registry.lan:80`: later end-user applications such as memo, media, and chat, plus their supporting images. The port may be omitted from image references.
 
 Use explicit local image references:
 
 ```text
 templocal.lan:5000/router:latest
+templocal.lan:5000/gateway/component:version
 registry.lan/my-app/server:1.0.0
 ```
-
-The permanent registry endpoint is `http://registry.lan:80`; the port may be omitted from image references.
 
 ## k3s control plane
 
@@ -257,7 +261,7 @@ Image-managed files:
 - `/usr/local/bin/k3s`: the pinned k3s executable.
 - `/usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz`: image archive.
 - `/etc/rancher/k3s/config.yaml`: sets the node name to `router`, binds the node, API, and advertised address to `192.168.249.1`, configures the static agent-only token, writes the admin kubeconfig with mode `0644`, and disables Traefik.
-- `/etc/rancher/k3s/registries.yaml`: configures `http://registry.lan:80` for containerd.
+- `/etc/rancher/k3s/registries.yaml`: configures `http://templocal.lan:5000` and `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
 
 For the symlink import test, the service creates or replaces `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` as a symlink to the immutable archive under `/usr/lib`. This avoids copying the archive while retaining a stable machine-local path. k3s state remains under `/var/lib/rancher` across OS updates.

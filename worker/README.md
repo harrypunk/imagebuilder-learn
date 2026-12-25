@@ -48,7 +48,7 @@ make k3s-artifacts-image k3s-artifacts-push
 make worker-image worker-push
 ```
 
-The default is `WORKER_TAG=2.0.0`; override it only when intentionally publishing a different worker release. The local image is `localhost/worker:2.0.0`, while publication writes both `templocal.lan:5000/worker:2.0.0` and remote `latest`. Disk builds use the local source and record remote `latest` for bootc updates. Router releases use the independent `ROUTER_TAG` value instead.
+The default is `WORKER_TAG=2.0.1`; override it only when intentionally publishing a different worker release. The local image is `localhost/worker:2.0.1`, while publication writes both `templocal.lan:5000/worker:2.0.1` and remote `latest`. Disk builds use the local source and record remote `latest` for bootc updates. Router releases use the independent `ROUTER_TAG` value instead.
 
 Build a disk for a specific node by setting `NODE`:
 

@@ -1,4 +1,10 @@
 mirrors:
+  # Low-level infrastructure: gateway, TLS, database, and similar images.
+  templocal.lan:5000:
+    endpoint:
+      - "http://templocal.lan:5000"
+
+  # Later end-user applications and their supporting images.
   registry.lan:
     endpoint:
       - "http://registry.lan:80"
