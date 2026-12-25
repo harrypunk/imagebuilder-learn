@@ -1,8 +1,8 @@
 REGISTRY ?= templocal.lan:5000
 K3S_TOKEN_URL ?= http://localdata.lan/k3sdata/node-token
 PAYLOAD_REF ?= localhost/fedora-bootc:45
-ROUTER_TAG ?= 3.0.3
-WORKER_TAG ?= 2.0.3
+ROUTER_TAG ?= 3.0.4
+WORKER_TAG ?= 2.0.4
 ROUTER_REF ?= localhost/router:$(ROUTER_TAG)
 WORKER_REF ?= localhost/worker:$(WORKER_TAG)
 K3S_ARTIFACT_REF ?= localhost/k3s-artifacts:v1.37.4-k3s1
