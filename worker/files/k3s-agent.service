@@ -4,8 +4,9 @@ Documentation=https://k3s.io
 Wants=network-online.target
 After=network-online.target
 
-# Require a per-node identity instead of joining with a default hostname.
+# Require static identity and the cluster-generated join credential.
 ConditionPathExists=/etc/rancher/k3s/config.yaml.d/10-node-name.yaml
+ConditionPathExists=/etc/rancher/k3s/node-token
 
 [Service]
 Type=notify

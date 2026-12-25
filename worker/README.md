@@ -35,9 +35,14 @@ The k3s node name is explicit and independent of DHCP or hostname discovery. `k3
 
 ```ini
 ConditionPathExists=/etc/rancher/k3s/config.yaml.d/10-node-name.yaml
+ConditionPathExists=/etc/rancher/k3s/node-token
 ```
 
-Consequently, a per-node raw/QCOW2 installation starts its agent automatically with the correct static identity. An uncustomized direct installation remains unjoined instead of registering an accidental default hostname.
+Consequently, a per-node raw/QCOW2 installation starts its agent automatically with the correct static identity **after its generated join token is provisioned**. An uncustomized direct installation remains unjoined instead of registering an accidental default hostname or retrying without credentials.
+
+## Join token retrieval
+
+`worker-image` runs `worker-token` first, fetching `/var/lib/rancher/k3s/server/node-token` from `ROUTER_SSH` (default `root@192.168.249.1`) into `output/worker/node-token`. SSH uses `BatchMode=yes`, so configure key-based root access. Override `ROUTER_SSH` if needed. The Containerfile installs the token at `/etc/rancher/k3s/node-token`.
 
 ## Build and publish
 
@@ -48,7 +53,7 @@ make k3s-artifacts-image k3s-artifacts-push
 make worker-image worker-push
 ```
 
-The default is `WORKER_TAG=2.0.1`; override it only when intentionally publishing a different worker release. The local image is `localhost/worker:2.0.1`, while publication writes both `templocal.lan:5000/worker:2.0.1` and remote `latest`. Disk builds use the local source and record remote `latest` for bootc updates. Router releases use the independent `ROUTER_TAG` value instead.
+The default is `WORKER_TAG=2.0.2`; override it only when intentionally publishing a different worker release. The local image is `localhost/worker:2.0.2`, while publication writes both `templocal.lan:5000/worker:2.0.2` and remote `latest`. Disk builds use the local source and record remote `latest` for bootc updates. Router releases use the independent `ROUTER_TAG` value instead.
 
 Build a disk for a specific node by setting `NODE`:
 

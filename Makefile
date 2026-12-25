@@ -1,7 +1,8 @@
 REGISTRY ?= templocal.lan:5000
+ROUTER_SSH ?= root@192.168.249.1
 PAYLOAD_REF ?= localhost/fedora-bootc:45
-ROUTER_TAG ?= 3.0.1
-WORKER_TAG ?= 2.0.1
+ROUTER_TAG ?= 3.0.2
+WORKER_TAG ?= 2.0.2
 ROUTER_REF ?= localhost/router:$(ROUTER_TAG)
 WORKER_REF ?= localhost/worker:$(WORKER_TAG)
 K3S_ARTIFACT_REF ?= localhost/k3s-artifacts:v1.37.4-k3s1
@@ -56,7 +57,8 @@ endef
 
 .PHONY: image qcow2 raw run login push k3s-artifacts-image k3s-artifacts-push \
 	router-config router-image router-qcow2 router-raw router-run router-push \
-	worker-image worker-qcow2 worker-raw worker-push compress-raw prune-dangling clean
+	worker-token worker-image worker-qcow2 worker-raw worker-push compress-raw \
+	prune-dangling clean
 
 image:
 	podman build --pull=never -t "$(PAYLOAD_REF)" -f Containerfile .
@@ -102,7 +104,12 @@ router-run:
 router-push:
 	$(call push_release,$(ROUTER_REF),$(REGISTRY)/router,$(ROUTER_TAG))
 
-worker-image:
+worker-token:
+	mkdir -p "$(OUTPUT_DIR)/worker"
+	ssh -o BatchMode=yes "$(ROUTER_SSH)" \
+		'cat /var/lib/rancher/k3s/server/node-token' > "$(OUTPUT_DIR)/worker/node-token"
+
+worker-image: worker-token
 	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
 		-t "$(WORKER_REF)" -f worker/Containerfile .

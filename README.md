@@ -52,10 +52,10 @@ podman build --pull=never --network=host \
   -f k3s/Containerfile .
 
 # Router image; paths in router/Containerfile are relative to this root context
-podman build --pull=never --network=host -t localhost/router:3.0.1 -f router/Containerfile .
+podman build --pull=never --network=host -t localhost/router:3.0.2 -f router/Containerfile .
 
 # Unified k3s worker image
-podman build --pull=never --network=host -t localhost/worker:2.0.1 -f worker/Containerfile .
+podman build --pull=never --network=host -t localhost/worker:2.0.2 -f worker/Containerfile .
 ```
 
 The root Makefile wraps the same commands and the QCOW2/raw builds:
@@ -78,7 +78,8 @@ make router-raw     # output/router.raw with the router blueprint
 make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router semver and latest with Skopeo
 
-make worker-image   # Build the unified k3s agent container
+make worker-token   # Retrieve the generated node-token from the router over SSH
+make worker-image   # Refresh the token, then build the unified k3s agent container
 make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
 make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw
 make compress-raw   # Compress every output/*.raw to output/*.raw.zst
@@ -86,7 +87,7 @@ make worker-push    # Publish worker semver and latest with Skopeo
 make prune-dangling # List and confirm removal of unused <none>:<none> images
 ```
 
-Local build references are `localhost/fedora-bootc:45`, `localhost/router:3.0.1`, and `localhost/worker:2.0.1`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable or local `latest` tag.
+Local build references are `localhost/fedora-bootc:45`, `localhost/router:3.0.2`, and `localhost/worker:2.0.2`. Edit `ROUTER_TAG` and `WORKER_TAG` in the Makefile for a new release, or override only the relevant role on the command line, such as `make router-image ROUTER_TAG=fix-admin` or `make worker-image WORKER_TAG=test-worker`. There is deliberately no shared `TAG` variable or local `latest` tag.
 
 `make push`, `make router-push`, and `make worker-push` copy the local semver image to both the corresponding remote semver tag and remote `latest`. The k3s artifact is published only with its pinned version. Raw and QCOW2 builds use the local source but pass `--bootc-target-ref` so installed machines track the remote `latest` reference rather than an unusable `localhost` URL.
 

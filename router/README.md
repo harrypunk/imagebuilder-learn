@@ -273,7 +273,26 @@ export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 kubectl get nodes
 ```
 
-The static `agent-token: homelab-k3s-abcdef` intentionally matches the unified worker configuration. It is an agent-join credential only: the existing server token and its bootstrap-data encryption remain unchanged. The short static token deliberately trades CA verification and secrecy for simple reproducible home-lab images.
+### Token stability and recovery
+
+The router does not override `agent-token` or `agent-token-file`. On an already initialized SQLite/kine cluster, setting either can leave `/var/lib/rancher/k3s/server/cred/passwd` inconsistent with the stored bootstrap record and cause every second restart to fail. This matches upstream k3s issue [#15181](https://github.com/k3s-io/k3s/issues/15181); the related fix is not yet available in the pinned release. Use the cluster-generated `/var/lib/rancher/k3s/server/node-token` instead. Its full `K10...` form also authenticates the cluster CA during worker joining.
+
+If the custom token has already caused `passwd newer than datastore`, recover once without deleting the datastore:
+
+```bash
+sudo systemctl stop k3s
+sudo cp -a /etc/rancher/k3s/config.yaml /root/k3s-config.yaml.bak
+sudo sed -i '/^agent-token:/d' /etc/rancher/k3s/config.yaml
+sudo mv /var/lib/rancher/k3s/server/cred/passwd \
+  "/root/k3s-cred-passwd.$(date +%s).bak"
+sudo systemctl start k3s
+```
+
+Verify with `systemctl status k3s --no-pager` and `k3s kubectl get nodes`. Do not automate deletion of `cred/passwd`, because that only masks the next restart failure. After k3s is healthy, provision workers with the complete value shown by:
+
+```bash
+sudo cat /var/lib/rancher/k3s/server/node-token
+```
 
 Traefik is disabled declaratively and will be actively uninstalled from an existing cluster. ServiceLB remains enabled for a future Envoy Gateway `LoadBalancer` service. The shared air-gap archive still contains Traefik images, but k3s should not deploy Traefik resources or pods.
 

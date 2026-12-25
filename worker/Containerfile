@@ -26,6 +26,7 @@ COPY --from=k3s-artifacts \
     /usr/lib/k3s/agent/images/k3s-airgap-images-amd64.tar.gz
 
 COPY worker/files/k3s-config.yaml /etc/rancher/k3s/config.yaml
+COPY output/worker/node-token /etc/rancher/k3s/node-token
 COPY common/files/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
 COPY worker/files/k3s-agent.service /usr/lib/systemd/system/k3s-agent.service
 RUN chmod 0600 /etc/rancher/k3s/config.yaml \
