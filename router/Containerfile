@@ -50,15 +50,6 @@ COPY common/files/k3s-registries.yaml /etc/rancher/k3s/registries.yaml
 COPY router/files/k3s.service /usr/lib/systemd/system/k3s.service
 COPY router/files/k3s-token-upload.service /usr/lib/systemd/system/k3s-token-upload.service
 
-# AWS Signature V4 credentials for localdata.
-ARG LOCALDATA_AWS_ACCESS_KEY_ID
-ARG LOCALDATA_AWS_SECRET_ACCESS_KEY
-RUN mkdir -p /etc/localdata \
-    && printf 'aws-sigv4 = "aws:amz:us-east-1:s3"\nuser = "%s:%s"\n' \
-        "$LOCALDATA_AWS_ACCESS_KEY_ID" "$LOCALDATA_AWS_SECRET_ACCESS_KEY" \
-        > /etc/localdata/curlrc \
-    && chmod 0600 /etc/localdata/curlrc
-
 # Enable standard packet processing. OS upgrades are deliberately manual.
 RUN systemctl enable nftables.service
 

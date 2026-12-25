@@ -6,7 +6,7 @@ After=k3s.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/curl --config /etc/localdata/curlrc -f --retry 5 --retry-delay 5 -X PUT --data-binary @/var/lib/rancher/k3s/server/node-token http://localdata.lan/k3sdata/node-token
+ExecStart=/usr/sbin/curl -f --retry 5 --retry-delay 5 -X PUT --data-binary @/var/lib/rancher/k3s/server/node-token http://localdata.lan/k3sdata/node-token
 
 [Install]
 WantedBy=multi-user.target

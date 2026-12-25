@@ -1,9 +1,5 @@
--include .env
-
 REGISTRY ?= templocal.lan:5000
 K3S_TOKEN_URL ?= http://localdata.lan/k3sdata/node-token
-export LOCALDATA_AWS_ACCESS_KEY_ID
-export LOCALDATA_AWS_SECRET_ACCESS_KEY
 PAYLOAD_REF ?= localhost/fedora-bootc:45
 ROUTER_TAG ?= 3.0.3
 WORKER_TAG ?= 2.0.3
@@ -94,8 +90,6 @@ router-config:
 router-image: router-config
 	podman build --pull=never --network=host \
 		--build-arg K3S_ARTIFACT_IMAGE="$(K3S_ARTIFACT_REF)" \
-		--build-arg LOCALDATA_AWS_ACCESS_KEY_ID \
-		--build-arg LOCALDATA_AWS_SECRET_ACCESS_KEY \
 		-t "$(ROUTER_REF)" -f router/Containerfile .
 
 router-qcow2:
@@ -112,9 +106,7 @@ router-push:
 
 worker-token:
 	@mkdir -p "$(OUTPUT_DIR)/worker"
-	@curl --aws-sigv4 "aws:amz:us-east-1:s3" \
-		--user "$${LOCALDATA_AWS_ACCESS_KEY_ID}:$${LOCALDATA_AWS_SECRET_ACCESS_KEY}" \
-		-f "$(K3S_TOKEN_URL)" -o "$(OUTPUT_DIR)/worker/node-token"
+	@curl -f "$(K3S_TOKEN_URL)" -o "$(OUTPUT_DIR)/worker/node-token"
 
 worker-image: worker-token
 	podman build --pull=never --network=host \

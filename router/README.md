@@ -291,7 +291,7 @@ sudo systemctl start k3s
 
 Verify with `systemctl status k3s --no-pager` and `k3s kubectl get nodes`. Do not automate deletion of `cred/passwd`, because that only masks the next restart failure.
 
-The image-managed `k3s-token-upload.service` runs after k3s is ready and uploads the generated token to `http://localdata.lan/k3sdata/node-token` with `curl -f --retry 5 --retry-delay 5 -X PUT`. It starts automatically on later boots. To enable AWS Signature V4 authentication, copy `.env.example` to `.env` and set `LOCALDATA_AWS_ACCESS_KEY_ID` and `LOCALDATA_AWS_SECRET_ACCESS_KEY` before running `make router-image`. The build writes `/etc/localdata/curlrc`, which the upload unit reads with `curl --config`.
+The image-managed `k3s-token-upload.service` runs after k3s is ready and uploads the generated token to `http://localdata.lan/k3sdata/node-token` with `curl -f --retry 5 --retry-delay 5 -X PUT`. It starts automatically on later boots. `localdata.lan` is a LAN-only dufs service with anonymous PUT uploads enabled, and `k3sdata` is a directory in its serve root. No credentials or dotenv file are used.
 
 For an immediate upload after recovery or token rotation, run:
 

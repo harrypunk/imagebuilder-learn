@@ -44,7 +44,7 @@ Consequently, a per-node raw/QCOW2 installation starts its agent automatically w
 
 `worker-image` runs `worker-token` first, downloading `K3S_TOKEN_URL` (default `http://localdata.lan/k3sdata/node-token`) into `output/worker/node-token` with `curl -f`. Override `K3S_TOKEN_URL` if needed. The Containerfile installs the downloaded token at `/etc/rancher/k3s/node-token`.
 
-For authenticated access, copy `.env.example` to `.env` and set `LOCALDATA_AWS_ACCESS_KEY_ID` and `LOCALDATA_AWS_SECRET_ACCESS_KEY`. Make reads these values for signed curl requests and passes them to the router image build.
+The LAN-only dufs endpoint allows anonymous HTTP access, so no credentials or dotenv file are required.
 
 ## Build and publish
 
