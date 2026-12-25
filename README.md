@@ -78,7 +78,7 @@ make router-raw     # output/router.raw with the router blueprint
 make router-run     # Router QEMU VM, SSH port 2223
 make router-push    # Publish router semver and latest with Skopeo
 
-make worker-token   # Retrieve the generated node-token from the router over SSH
+make worker-token   # Download the generated node-token from localdata.lan
 make worker-image   # Refresh the token, then build the unified k3s agent container
 make worker-qcow2   # output/worker-1.qcow2 with worker/blueprints/worker-1.toml
 make worker-raw     # output/worker-1.raw; set NODE=worker-2 for worker-2.raw

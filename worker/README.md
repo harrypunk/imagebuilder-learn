@@ -42,7 +42,9 @@ Consequently, a per-node raw/QCOW2 installation starts its agent automatically w
 
 ## Join token retrieval
 
-`worker-image` runs `worker-token` first, fetching `/var/lib/rancher/k3s/server/node-token` from `ROUTER_SSH` (default `root@192.168.249.1`) into `output/worker/node-token`. SSH uses `BatchMode=yes`, so configure key-based root access. Override `ROUTER_SSH` if needed. The Containerfile installs the token at `/etc/rancher/k3s/node-token`.
+`worker-image` runs `worker-token` first, downloading `K3S_TOKEN_URL` (default `http://localdata.lan/k3sdata/node-token`) into `output/worker/node-token` with `curl -f`. Override `K3S_TOKEN_URL` if needed. The Containerfile installs the downloaded token at `/etc/rancher/k3s/node-token`.
+
+For authenticated access, copy `.env.example` to `.env` and set `LOCALDATA_AWS_ACCESS_KEY_ID` and `LOCALDATA_AWS_SECRET_ACCESS_KEY`. Make reads these values for signed curl requests and passes them to the router image build.
 
 ## Build and publish
 

@@ -1,5 +1,6 @@
 .git
 node_modules
+.env
 **/*.qcow2
 **/*.raw
 **/*.raw.zst

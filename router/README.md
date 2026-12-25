@@ -263,6 +263,7 @@ Image-managed files:
 - `/etc/rancher/k3s/config.yaml`: sets the node name to `router`, binds the node, API, and advertised address to `192.168.249.1`, configures the static agent-only token, writes the admin kubeconfig with mode `0644`, and disables Traefik.
 - `/etc/rancher/k3s/registries.yaml`: configures `http://templocal.lan:5000` and `http://registry.lan:80` for containerd.
 - `/usr/lib/systemd/system/k3s.service`: control-plane service with an image-managed enablement link.
+- `/usr/lib/systemd/system/k3s-token-upload.service`: oneshot upload of the generated node token to localdata after k3s is ready.
 
 For the symlink import test, the service creates or replaces `/var/lib/rancher/k3s/agent/images/k3s-airgap-images-amd64.tar.gz` as a symlink to the immutable archive under `/usr/lib`. This avoids copying the archive while retaining a stable machine-local path. k3s state remains under `/var/lib/rancher` across OS updates.
 
@@ -288,11 +289,18 @@ sudo mv /var/lib/rancher/k3s/server/cred/passwd \
 sudo systemctl start k3s
 ```
 
-Verify with `systemctl status k3s --no-pager` and `k3s kubectl get nodes`. Do not automate deletion of `cred/passwd`, because that only masks the next restart failure. After k3s is healthy, provision workers with the complete value shown by:
+Verify with `systemctl status k3s --no-pager` and `k3s kubectl get nodes`. Do not automate deletion of `cred/passwd`, because that only masks the next restart failure.
+
+The image-managed `k3s-token-upload.service` runs after k3s is ready and uploads the generated token to `http://localdata.lan/k3sdata/node-token` with `curl -f --retry 5 --retry-delay 5 -X PUT`. It starts automatically on later boots. To enable AWS Signature V4 authentication, copy `.env.example` to `.env` and set `LOCALDATA_AWS_ACCESS_KEY_ID` and `LOCALDATA_AWS_SECRET_ACCESS_KEY` before running `make router-image`. The build writes `/etc/localdata/curlrc`, which the upload unit reads with `curl --config`.
+
+For an immediate upload after recovery or token rotation, run:
 
 ```bash
-sudo cat /var/lib/rancher/k3s/server/node-token
+sudo systemctl restart k3s-token-upload
+systemctl status k3s-token-upload --no-pager
 ```
+
+Worker builds then retrieve the token with `make worker-token`; no SSH connection is needed.
 
 Traefik is disabled declaratively and will be actively uninstalled from an existing cluster. ServiceLB remains enabled for a future Envoy Gateway `LoadBalancer` service. The shared air-gap archive still contains Traefik images, but k3s should not deploy Traefik resources or pods.
 
